@@ -55,14 +55,18 @@ export function resolvePlatformSelection(providerNames, platforms, currentPlatfo
   const byName = new Map()
   for (const platform of platforms) {
     const key = normalize(platform?.name)
-    if (key && platform?.id != null && !byName.has(key)) byName.set(key, platform)
+    if (!key || platform?.id == null) continue
+    const candidates = byName.get(key) || []
+    candidates.push(platform)
+    byName.set(key, candidates)
   }
 
   const matches = new Map()
   for (const providerName of providerNames) {
     const key = canonicalName(providerName)
-    const platform = byName.get(key)
-    if (platform) matches.set(String(platform.id), platform)
+    for (const platform of byName.get(key) || []) {
+      matches.set(String(platform.id), platform)
+    }
   }
   if (matches.size === 1) return [...matches.values()][0].id
   if (matches.size > 1 && currentPlatformId != null) {

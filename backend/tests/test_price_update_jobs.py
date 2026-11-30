@@ -95,6 +95,19 @@ class DurablePriceJobTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.jobs.create_or_get_job("req-1", "missing", self._items())
 
+    def test_new_request_reaps_expired_job_before_single_active_guard(self):
+        old, _, _ = self.jobs.create_or_get_job("req-expired-active", "all", self._items(2))
+        with self.db_context() as db:
+            db.execute(
+                "UPDATE bulk_price_jobs SET heartbeat_at = 0 WHERE id = ?", (old["id"],)
+            )
+            db.commit()
+        new_job, created, token = self.jobs.create_or_get_job("req-fresh-after-expiry", "missing", self._items())
+        self.assertTrue(created)
+        self.assertIsNotNone(token)
+        self.assertEqual(new_job["state"], "running")
+        self.assertEqual(self.jobs.get_job(old["id"])["state"], "error")
+
     def test_only_one_bulk_job_can_be_running_at_a_time(self):
         self.jobs.create_or_get_job("req-active-1", "all", self._items())
         with self.assertRaisesRegex(ValueError, "already running"):

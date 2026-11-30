@@ -45,6 +45,53 @@ class PlatformIdentityTests(unittest.TestCase):
         self.assertIn(identity, get_known_platforms())
         self.assertEqual(identity.scraper_slug, "atari-2600")
 
+    def test_migration_downgrade_preserves_a_preexisting_atari_platform(self):
+        from sqlalchemy import create_engine
+        engine = create_engine("sqlite://")
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE platforms (id INTEGER PRIMARY KEY, name TEXT UNIQUE, manufacturer TEXT, type TEXT)"
+            )
+            connection.exec_driver_sql("CREATE TABLE games (id INTEGER PRIMARY KEY, platform_id INTEGER)")
+            connection.exec_driver_sql("CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)")
+            connection.exec_driver_sql(
+                "INSERT INTO platforms (name, manufacturer, type) VALUES ('Atari 2600', 'Custom Atari', 'Console')"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO platforms (name, manufacturer, type) VALUES ('PlayStation', 'Sony', 'Console')"
+            )
+            with Operations.context(MigrationContext.configure(connection)):
+                migration = _load_atari_migration()
+                migration.upgrade()
+                migration.downgrade()
+            row = connection.exec_driver_sql(
+                "SELECT manufacturer FROM platforms WHERE name = 'Atari 2600'"
+            ).fetchone()
+            self.assertEqual(row[0], "Custom Atari")
+        engine.dispose()
+
+    def test_migration_downgrade_removes_only_the_row_it_inserted(self):
+        from sqlalchemy import create_engine
+        engine = create_engine("sqlite://")
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE platforms (id INTEGER PRIMARY KEY, name TEXT UNIQUE, manufacturer TEXT, type TEXT)"
+            )
+            connection.exec_driver_sql("CREATE TABLE games (id INTEGER PRIMARY KEY, platform_id INTEGER)")
+            connection.exec_driver_sql("CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)")
+            connection.exec_driver_sql(
+                "INSERT INTO platforms (name, manufacturer, type) VALUES ('PlayStation', 'Sony', 'Console')"
+            )
+            with Operations.context(MigrationContext.configure(connection)):
+                migration = _load_atari_migration()
+                migration.upgrade()
+                migration.downgrade()
+            count = connection.exec_driver_sql(
+                "SELECT COUNT(*) FROM platforms WHERE name = 'Atari 2600'"
+            ).scalar_one()
+            self.assertEqual(count, 0)
+        engine.dispose()
+
     def test_migration_adds_atari_to_an_existing_nonempty_platform_table(self):
         engine = create_engine("sqlite://")
         with engine.begin() as connection:
@@ -52,6 +99,7 @@ class PlatformIdentityTests(unittest.TestCase):
                 "CREATE TABLE platforms (id INTEGER PRIMARY KEY, name TEXT UNIQUE, manufacturer TEXT, type TEXT)"
             )
             connection.exec_driver_sql("CREATE TABLE games (id INTEGER PRIMARY KEY, platform_id INTEGER)")
+            connection.exec_driver_sql("CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)")
             connection.exec_driver_sql(
                 "INSERT INTO platforms (name, manufacturer, type) VALUES ('PlayStation', 'Sony', 'Console')"
             )

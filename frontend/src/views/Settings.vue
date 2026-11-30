@@ -854,12 +854,15 @@ async function submitBulkPriceRequest(requestId, mode) {
       if (!isTerminalPriceJob(res.data?.state)) schedulePricePoll(requestId)
       return
     }
-    if (res.status === 409) {
+    if ([401, 403, 409].includes(res.status)) {
       clearPendingPriceJob()
       priceUpdating.value = false
       priceRequestId.value = ''
       priceJobMessage.value = ''
-      notifyError(res.data?.detail || 'Another bulk price update is already running.')
+      const detail = res.data?.detail
+      notifyError(detail?.message || detail || (res.status === 409
+        ? 'Another bulk price update is already running.'
+        : 'Admin access is required to start bulk price updates.'))
       return
     }
     priceJobMessage.value = 'The request outcome is uncertain; checking the saved request ID.'

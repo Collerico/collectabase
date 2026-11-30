@@ -415,6 +415,7 @@ class BulkPriceUpdateRequest(BaseModel):
 async def bulk_price_update(
     payload: BulkPriceUpdateRequest,
     background_tasks: BackgroundTasks,
+    _admin: None = Depends(require_admin_access),
 ):
     """Start or recover an idempotent full-library or missing-only price update."""
     if payload.mode not in {"all", "missing"}:
@@ -513,7 +514,7 @@ async def get_job_status(job_id: str):
 
 
 @router.post("/api/jobs/{job_id}/cancel")
-async def cancel_price_job(job_id: str):
+async def cancel_price_job(job_id: str, _admin: None = Depends(require_admin_access)):
     job = cancel_persistent_price_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")

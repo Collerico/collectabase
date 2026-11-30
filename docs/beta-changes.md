@@ -11,8 +11,8 @@ The VM could not resolve `github.com` during the fetch attempt, so this comparis
 ## Console catalog and metadata matching
 
 - Added **Atari 2600** as the canonical display name, with `Atari VCS`, `Atari VCS 2600`, and `VCS 2600` aliases.
-- Added a migration for existing non-empty platform catalogs. Fresh installs still seed the complete default platform list; the migration deliberately does not insert a lone Atari row into an empty table, which would suppress the existing seed-if-empty routine.
-- Replaced substring-based metadata platform selection with exact normalized names and explicit aliases. If a provider result maps to several consoles, no arbitrary console is selected; an existing selection is retained only if it is among those matches.
+- Added a migration for existing non-empty platform catalogs. Fresh installs still seed the complete default platform list; the migration deliberately does not insert a lone Atari row into an empty table, which would suppress the existing seed-if-empty routine. Downgrade removes only a row the migration itself inserted, never a pre-existing Atari entry.
+- Replaced substring-based metadata platform selection with exact normalized names and explicit aliases. If a provider result maps to several consoles—or duplicate case/format variants exist locally—no arbitrary console is selected; an existing selection is retained only if it is among those matches.
 - Added regression coverage for every default platform name plus adjacent console families, particularly PlayStation/PS2, NES/SNES, DS/3DS, Switch/Switch 2, Wii/Wii U, and Game Boy variants.
 
 ## Automatic and bulk price updates
@@ -21,7 +21,7 @@ The VM could not resolve `github.com` during the fetch attempt, so this comparis
 - Automated lookups use the official PriceCharting API when configured and supported, otherwise eBay Browse when configured. They do not use the local price catalog or automatic scraping. A configured provider that returns no usable price does not trigger cross-source fallback.
 - The requested completeness tier is preferred when present. Missing tiers fall back only to the same provider's generic value (PriceCharting Loose or eBay's mixed-condition Market median). Existing values are left unchanged if no usable quote is found.
 - Added separate **Update entire library** and **Update items without a price** actions. Full refresh overwrites current values; missing-only uses a conditional update so concurrent values are not overwritten. Price-history rows preserve provider and tier provenance.
-- Bulk jobs are persisted in SQLite with a stable request ID, one-active-job guard, lease fencing, progress/outcome/pending counts, cancellation, stale-worker reconciliation, and request-ID recovery. The UI persists pending recovery information in session storage before starting and keeps retries idempotent.
+- Bulk jobs are persisted in SQLite with a stable request ID, one-active-job guard, lease fencing, progress/outcome/pending counts, cancellation, stale-worker reconciliation before a new start, and request-ID recovery. Expired jobs are reaped before the single-active-job guard rejects a new request. Bulk start and cancellation require admin access. The UI persists pending recovery information in session storage before starting and keeps retries idempotent.
 - Shared request budgets are reserved in the database across workers: PriceCharting is paced at one request per second and eBay Browse is capped at 4,000 automated Browse requests per UTC day. These values follow the previous provider review; current network access prevented a fresh remote terms check.
 
 ## Schema and migrations
@@ -31,8 +31,8 @@ The VM could not resolve `github.com` during the fetch attempt, so this comparis
 
 ## Verification recorded locally
 
-- Backend CI command (including the added test modules): **124 tests passed**.
-- Frontend: Vite production build passed, `vue-tsc --noEmit` passed, and **22 Node tests passed**.
+- Backend CI command (including the added test modules): **128 tests passed**.
+- Frontend: Vite production build passed, `vue-tsc --noEmit` passed, and **23 Node tests passed**.
 - Migration/seed coverage: existing populated platform table, fresh default platform seed, and a single Alembic head.
 - Provider integrations were exercised with mocks/fixtures; no live price lookup was run.
 

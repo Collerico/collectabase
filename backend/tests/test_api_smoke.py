@@ -370,6 +370,27 @@ class ApiSmokeTest(unittest.TestCase):
         for game_id in (existing, missing, wishlist):
             self.client.delete(f"/api/games/{game_id}")
 
+    def test_bulk_price_start_and_cancel_require_admin_key_when_configured(self):
+        from backend.price_update_jobs import create_or_get_job
+        import os
+
+        with patch.dict(os.environ, {"ADMIN_API_KEY": "local-test-key"}):
+            denied = self.client.post("/api/prices/update-all", json={
+                "mode": "all", "request_id": "admin-required-start",
+            })
+            self.assertEqual(denied.status_code, 401)
+            job, created, _token = create_or_get_job(
+                "admin-required-cancel", "all", [{"id": 1, "title": "fixture"}]
+            )
+            self.assertTrue(created)
+            denied_cancel = self.client.post(f"/api/jobs/{job['id']}/cancel")
+            self.assertEqual(denied_cancel.status_code, 401)
+            allowed_cancel = self.client.post(
+                f"/api/jobs/{job['id']}/cancel", headers={"X-Admin-Key": "local-test-key"}
+            )
+            self.assertEqual(allowed_cancel.status_code, 200)
+            self.assertEqual(allowed_cancel.json()["state"], "cancelled")
+
     def test_ebay_shipping_toggle_is_saved_and_defaults_off(self):
         info = self.client.get("/api/settings/info")
         self.assertEqual(info.status_code, 200)

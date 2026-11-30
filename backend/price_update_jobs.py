@@ -42,6 +42,25 @@ def create_or_get_job(request_id: str, mode: str, items: list[dict]) -> tuple[di
     stamp = _now_iso()
     encoded_items = json.dumps(items, ensure_ascii=False, separators=(",", ":"))
     with get_db() as db:
+        expired = db.execute(
+            """
+            UPDATE bulk_price_jobs
+            SET state = 'error', error = 'Worker lease expired; remaining items are pending.',
+                pending = MAX(total - visited, 0), finished_at = ?, lease_token = NULL
+            WHERE state = 'running' AND heartbeat_at <= ?
+            RETURNING *
+            """,
+            (stamp, now - LEASE_SECONDS),
+        ).fetchall()
+        for stale_row in expired:
+            stale = dict_from_row(stale_row)
+            _set_meta(db, "last_bulk_price_update_at", stale["finished_at"])
+            _set_meta(db, "last_bulk_price_update_success", str(stale["success"]))
+            _set_meta(db, "last_bulk_price_update_failed", str(stale["failed"]))
+            _set_meta(db, "last_bulk_price_update_skipped", str(stale["skipped"]))
+            _set_meta(db, "last_bulk_price_update_total", str(stale["total"]))
+            _set_meta(db, "last_bulk_price_update_error", stale["error"] or "")
+
         inserted = db.execute(
             """
             INSERT OR IGNORE INTO bulk_price_jobs

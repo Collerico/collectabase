@@ -50,6 +50,12 @@ test('adjacent console names are not confused by substring or token overlap', ()
   }
 })
 
+test('duplicate normalized local platform names remain ambiguous', () => {
+  const duplicates = [{ id: 101, name: 'NES' }, { id: 102, name: 'nes' }]
+  assert.equal(resolvePlatformSelection(['NES'], duplicates), null)
+  assert.equal(resolvePlatformSelection(['NES'], duplicates, 102), 102)
+})
+
 test('ambiguous multi-platform results do not choose arbitrarily', () => {
   assert.equal(resolvePlatformSelection(['PlayStation', 'PlayStation 2'], platforms), null)
   assert.equal(resolvePlatformSelection(['NES', 'SNES'], platforms), null)
