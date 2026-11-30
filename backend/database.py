@@ -36,6 +36,7 @@ DEFAULT_PLATFORMS = [
     ("Game Boy", "Nintendo", "Handheld"),
     ("Nintendo 3DS", "Nintendo", "Handheld"),
     ("Nintendo DS", "Nintendo", "Handheld"),
+    ("Atari 2600", "Atari", "Console"),
     ("PC", "Various", "Platform"),
     ("Sega Dreamcast", "Sega", "Console"),
     ("Sega Saturn", "Sega", "Console"),

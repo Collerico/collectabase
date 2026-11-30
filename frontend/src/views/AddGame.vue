@@ -323,6 +323,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { gamesApi, locationsApi, lookupApi, platformsApi } from '../api'
 import { useGameStore } from '../stores/useGameStore'
 import { notifyError, notifySuccess } from '../composables/useNotifications'
+import { resolvePlatformSelection } from '../utils/platformMatching.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -393,6 +394,14 @@ const selectedPlatformName = computed(() => {
   const match = platforms.value.find(p => Number(p.id) === id)
   return match?.name || ''
 })
+
+function platformIdFromMetadata(result) {
+  if (!['igdb', 'rawg', 'gametdb'].includes(String(result?.source || '').toLowerCase())) return null
+  const candidates = Array.isArray(result?.platforms) && result.platforms.length
+    ? result.platforms
+    : [result?.platform]
+  return resolvePlatformSelection(candidates, platforms.value, game.value.platform_id)
+}
 
 const rankedResults = computed(() => {
   const filter = String(sourceFilter.value || 'all').toLowerCase()
@@ -702,26 +711,10 @@ function fillFromIgdb(result) {
     overwrites.push('Title')
   if (game.value.cover_url && incomingCover && game.value.cover_url !== incomingCover)
     overwrites.push('Cover')
-  if (game.value.platform_id) {
-    // Check if a platform match exists and differs
-    let matchId = null
-    if ((result.source === 'igdb' || result.source === 'rawg') && result.platforms?.length > 0) {
-      const match = platforms.value.find(p =>
-        result.platforms.some(rp =>
-          rp.toLowerCase().includes(p.name.toLowerCase()) ||
-          p.name.toLowerCase().includes(rp.toLowerCase())
-        )
-      )
-      matchId = match?.id ?? null
-    } else if (result.source === 'gametdb') {
-      const platformMap = { 'wii': 'Wii', 'wiiu': 'Wii U', 'gc': 'GameCube', 'ds': 'Nintendo DS', '3ds': 'Nintendo 3DS', 'ps3': 'PlayStation 3', '360': 'Xbox 360' }
-      const platformName = platformMap[result.platform]
-      if (platformName) {
-        const match = platforms.value.find(p => p.name.toLowerCase().includes(platformName.toLowerCase()))
-        matchId = match?.id ?? null
-      }
-    }
-    if (matchId && matchId !== game.value.platform_id) overwrites.push('Platform')
+  const proposedPlatformId = platformIdFromMetadata(result)
+  if (game.value.platform_id && proposedPlatformId != null
+      && String(proposedPlatformId) !== String(game.value.platform_id)) {
+    overwrites.push('Platform')
   }
   if (result.source === 'igdb') {
     if (game.value.release_date && result.release_date) overwrites.push('Year')
@@ -741,9 +734,11 @@ function fillFromIgdb(result) {
     }
   }
 
-  // Apply common fields
+  // Apply common fields. Ambiguous platform results intentionally leave the
+  // existing selection untouched; a unique alias/exact match can update it.
   game.value.title = result.title
   game.value.cover_url = incomingCover
+  if (proposedPlatformId != null) game.value.platform_id = proposedPlatformId
 
   if (Array.isArray(result.alternative_names) && result.alternative_names.length > 0) {
     const existing = altTitlesInput.value
@@ -760,40 +755,16 @@ function fillFromIgdb(result) {
     game.value.release_date = result.release_date
     game.value.developer = result.developer || null
     game.value.publisher = result.publisher || null
-    if (result.platforms?.length > 0) {
-      const match = platforms.value.find(p =>
-        result.platforms.some(rp =>
-          rp.toLowerCase().includes(p.name.toLowerCase()) ||
-          p.name.toLowerCase().includes(rp.toLowerCase())
-        )
-      )
-      if (match) game.value.platform_id = match.id
-    }
   }
 
   if (result.source === 'rawg') {
     game.value.rawg_id = result.rawg_id || null
     game.value.genre = result.genre || game.value.genre
     game.value.release_date = result.release_date || game.value.release_date
-    if (result.platforms?.length > 0) {
-      const match = platforms.value.find(p =>
-        result.platforms.some(rp =>
-          rp.toLowerCase().includes(p.name.toLowerCase()) ||
-          p.name.toLowerCase().includes(rp.toLowerCase())
-        )
-      )
-      if (match) game.value.platform_id = match.id
-    }
   }
 
   if (result.source === 'gametdb') {
     game.value.gametdb_id = result.gametdb_id
-    const platformMap = { 'wii': 'Wii', 'wiiu': 'Wii U', 'gc': 'GameCube', 'ds': 'Nintendo DS', '3ds': 'Nintendo 3DS', 'ps3': 'PlayStation 3', '360': 'Xbox 360' }
-    const platformName = platformMap[result.platform]
-    if (platformName) {
-      const match = platforms.value.find(p => p.name.toLowerCase().includes(platformName.toLowerCase()))
-      if (match) game.value.platform_id = match.id
-    }
   }
 
   if (result.source === 'comicvine') {
