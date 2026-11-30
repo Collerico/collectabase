@@ -19,4 +19,4 @@ Existing Docker Compose data paths and environment-variable names are unchanged.
 
 ## Returning to Stable
 
-Beta can advance the SQLite/Alembic schema beyond the Stable `v1.0.0` code. Before switching, create a full backup including the database and uploaded files. To roll back, stop the Beta container, restore the pre-Beta database and uploaded files to the same host paths, then start Stable. Do not start Stable against a database already migrated by Beta. Data created after the backup must be exported separately if it needs to be kept.
+Beta can advance the SQLite/Alembic schema beyond the Stable `v1.0.0` code. Before switching, create a full backup including the database and uploaded files. To roll back, stop the Beta container, restore the pre-Beta database and uploaded files to the same host paths, then start Stable. Do not use Beta’s Restore screen for rollback; it migrates restored backups forward to the Beta schema. Do not start Stable against a database already migrated by Beta. Data created after the backup must be exported separately if it needs to be kept.

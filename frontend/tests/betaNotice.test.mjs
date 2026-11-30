@@ -40,6 +40,7 @@ test('Beta badge and first-visit rollback notice are scoped to My Collection', (
   assert.match(gamesList, /stop the Beta container/i)
   assert.match(gamesList, /restore the pre-Beta database and uploaded files/i)
   assert.match(gamesList, /before starting main/i)
+  assert.match(gamesList, /Do not use Beta.s Restore screen/i)
   assert.doesNotMatch(appShell, /beta-badge|beta-transition-notice/)
 })
 

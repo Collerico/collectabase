@@ -66,7 +66,7 @@
         <p>
           Beta may contain bugs and can update the database schema. Paths and environment variable names are unchanged.
           To roll back, stop the Beta container and restore the pre-Beta database and uploaded files at the same host paths
-          before starting main. Do not start main against a Beta-migrated database; export changes made after the backup separately.
+          before starting main. Do not use Beta's Restore screen for rollback; it migrates restored backups forward to the Beta schema. Do not start main against a Beta-migrated database; export changes made after the backup separately.
         </p>
       </div>
       <button type="button" class="beta-notice-dismiss" @click="dismissBetaTransitionNotice">
