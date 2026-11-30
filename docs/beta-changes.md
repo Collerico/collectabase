@@ -3,10 +3,10 @@
 This local branch contains the reconstructed work for the requested beta features. It is **not published**.
 
 - Local branch: `beta`
-- Base: cached `origin/main` at `3f1f6a79113aeb3f2bfae98ab64a5ee1713a4ca2`
+- Base: refreshed `origin/main` at `dcbabf82ac798ca1d573ae66f93054b9ab6fcd0f`
 - Worktree: `/home/hermes/projects/collectabase-beta`
 
-The VM could not resolve `github.com` during the fetch attempt, so this comparison uses the locally cached `origin/main`; it may not include newer remote commits.
+A fresh `git fetch origin` succeeded before this branch was rebased. A read-only `git ls-remote` query found no remote refs named `beta`, `nightly`, or `develop` at that time.
 
 ## Console catalog and metadata matching
 
@@ -39,4 +39,4 @@ The VM could not resolve `github.com` during the fetch attempt, so this comparis
 ## Not done
 
 - No push, pull request, or merge was performed.
-- The remote `main` could not be refreshed because DNS resolution for GitHub failed. Rebase/compare against the live remote before any future publication.
+- The branch was rebased onto the freshly fetched `origin/main`. Fetch again and re-check remote refs before any future publication; no push has been performed.
