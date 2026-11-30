@@ -4,6 +4,13 @@ A self-hosted, sleek, and fully automated **collection manager** for games, cons
 
 This fork adds security fixes and dependency updates, hardens file serving, imports, and PriceCharting URL validation, and expands eBay price tracking with configurable searches and condition-aware estimates. It also includes an Unraid Community Applications template and a GitHub Actions workflow for publishing the container image to GHCR.
 
+### Stable and Beta channels
+
+- **Stable:** [`v1.0.0`](https://github.com/Collerico/collectabase/releases/tag/v1.0.0) — the recommended release.
+- **Beta:** [`1.1.0-beta.1`](https://github.com/Collerico/collectabase/releases/tag/1.1.0-beta.1) — a pre-release for testing; it may contain bugs. The `beta` branch moves forward, while this tag pins one specific Beta build.
+
+Beta keeps the existing Docker Compose paths and environment-variable names. Before switching, create a full backup including the database and uploaded files. To try the moving branch from an existing checkout, run `git fetch origin`, `git switch beta`, then `docker compose up -d --build`. Beta can advance the SQLite schema; do not start Stable against a Beta-migrated database. For rollback, stop Beta, restore the pre-Beta database and uploads at the same host paths **before starting Stable**, then start Stable. Data created after that backup must be exported separately. Do not run Stable and Beta against the same database concurrently. The prerelease image is `ghcr.io/collerico/collectabase:1.1.0-beta.1`.
+
 <!-- Save your screenshots as: docs/screenshot-collection.png, docs/screenshot-detail.png, docs/screenshot-stats.png, docs/screenshot-prices.png -->
 
 | Collection Overview | Item Detail |
@@ -163,7 +170,7 @@ Collectabase includes a built-in health endpoint at `/api/health`:
 ```json
 {
   "status": "healthy",
-  "version": "1.0.0",
+  "version": "1.1.0-beta.1",
   "database": "ok",
   "uptime_seconds": 3600
 }

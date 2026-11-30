@@ -1,15 +1,30 @@
 <template>
   <div class="container">
     <div class="list-header mb-3">
-      <div class="collection-heading">
-        <p class="collection-kicker">Personal library</p>
-        <h1>My Collection</h1>
-        <p class="collection-summary">{{ collectionSummary }}</p>
+      <div class="list-header-top">
+        <div class="collection-heading-copy">
+          <p class="collection-kicker">Personal library</p>
+          <h1>My Collection</h1>
+          <p class="collection-summary">{{ collectionSummary }}</p>
+        </div>
+        <div class="list-header-actions">
+          <router-link to="/care" class="care-link" title="Review collection details">
+            <span>Collection Care</span>
+            <strong>{{ careCount }}</strong>
+          </router-link>
+          <span
+            v-if="isBetaRelease"
+            class="beta-badge"
+            role="note"
+            tabindex="0"
+            :title="betaTooltip"
+            :aria-label="betaTooltip"
+          >
+            <span class="beta-badge-dot" aria-hidden="true"></span>
+            <span>BETA</span>
+          </span>
+        </div>
       </div>
-      <router-link to="/care" class="care-link" title="Review collection details">
-        <span>Collection Care</span>
-        <strong>{{ careCount }}</strong>
-      </router-link>
       <div class="filters">
         <input
           v-model="search"
@@ -42,6 +57,21 @@
           <option value="platform_asc">Sort: Platform A-Z</option>
         </select>
       </div>
+    </div>
+
+    <div v-if="isBetaRelease && showBetaTransitionNotice" class="beta-transition-notice" role="status" aria-live="polite">
+      <span class="beta-notice-icon" aria-hidden="true">!</span>
+      <div class="beta-notice-copy">
+        <strong>Beta version {{ BETA_RELEASE_VERSION }}</strong>
+        <p>
+          Beta may contain bugs and can update the database schema. Paths and environment variable names are unchanged.
+          To roll back, stop the Beta container and restore the pre-Beta database and uploaded files at the same host paths
+          before starting main. Do not start main against a Beta-migrated database; export changes made after the backup separately.
+        </p>
+      </div>
+      <button type="button" class="beta-notice-dismiss" @click="dismissBetaTransitionNotice">
+        I understand
+      </button>
     </div>
 
     <div v-if="loading" class="loading">Loading games...</div>
@@ -84,6 +114,12 @@ import { ref, computed, onMounted } from 'vue'
 import { useGameStore } from '../stores/useGameStore'
 import { coverEmoji, makeFallbackCoverDataUrl, needsAutoCover } from '../utils/coverFallback'
 import { storeToRefs } from 'pinia'
+import {
+  BETA_RELEASE_VERSION,
+  IS_BETA_RELEASE,
+  markBetaTransitionNoticeSeen,
+  shouldShowBetaTransitionNotice,
+} from '../utils/betaNotice.js'
 
 const store = useGameStore()
 const { collection: games, platforms, loading } = storeToRefs(store)
@@ -93,6 +129,14 @@ const selectedPlatform = ref('')
 const selectedType = ref('')
 const sortBy = ref('name_asc')
 const brokenCoverIds = ref({})
+const isBetaRelease = IS_BETA_RELEASE
+const showBetaTransitionNotice = ref(false)
+const betaTooltip = `You are using Beta ${BETA_RELEASE_VERSION}. It may contain bugs. Main may not start with a Beta-migrated database; restore a pre-Beta backup to roll back safely.`
+
+function dismissBetaTransitionNotice() {
+  markBetaTransitionNoticeSeen()
+  showBetaTransitionNotice.value = false
+}
 
 const filteredGames = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -208,21 +252,128 @@ function compareGames(a, b, mode) {
   return compareText(a.title, b.title)
 }
 
-onMounted(() => store.load())
+onMounted(() => {
+  showBetaTransitionNotice.value = shouldShowBetaTransitionNotice()
+  store.load()
+})
 </script>
 
 <style scoped>
-/* ── Filter bar ── */
+/* ── Filter bar and collection heading ── */
 .list-header {
   display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.list-header-top {
+  display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 1rem;
-  flex-wrap: wrap;
+}
+
+.collection-heading-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.list-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  margin-left: auto;
 }
 
 .collection-heading h1 {
   margin: 0;
+}
+
+.beta-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.34rem;
+  margin-top: 0.2rem;
+  padding: 0.22rem 0.48rem;
+  border: 1px solid rgba(239, 68, 68, 0.72);
+  border-radius: 0.35rem;
+  color: #fca5a5;
+  background: rgba(127, 29, 29, 0.2);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  line-height: 1;
+  cursor: help;
+}
+
+.beta-badge:focus-visible,
+.beta-notice-dismiss:focus-visible {
+  outline: 2px solid #f87171;
+  outline-offset: 2px;
+}
+
+.beta-badge-dot {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0.35rem rgba(239, 68, 68, 0.65);
+}
+
+.beta-transition-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.72rem;
+  margin: 0 0 1rem;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  border-radius: 0.75rem;
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface) 90%, #92400e 10%);
+}
+
+.beta-notice-icon {
+  display: grid;
+  flex: 0 0 1.35rem;
+  width: 1.35rem;
+  height: 1.35rem;
+  place-items: center;
+  border-radius: 50%;
+  color: #111827;
+  background: #fbbf24;
+  font-size: 0.82rem;
+  font-weight: 900;
+}
+
+.beta-notice-copy {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.84rem;
+}
+
+.beta-notice-copy strong {
+  display: block;
+  margin-bottom: 0.2rem;
+}
+
+.beta-notice-copy p {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.beta-notice-dismiss {
+  flex: 0 0 auto;
+  padding: 0.34rem 0.55rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 0.45rem;
+  color: var(--text);
+  background: var(--bg-light);
+  font-size: 0.75rem;
+  cursor: pointer;
 }
 
 .collection-kicker {
@@ -276,7 +427,7 @@ onMounted(() => store.load())
   display: flex;
   gap: 0.75rem;
   flex-wrap: wrap;
-  flex: 1;
+  width: 100%;
   justify-content: flex-end;
 }
 
@@ -286,13 +437,21 @@ onMounted(() => store.load())
 }
 
 @media (max-width: 639px) {
-  .list-header {
-    flex-direction: column;
-    align-items: stretch;
+  .list-header-top {
+    flex-wrap: wrap;
   }
 
-  .care-link {
-    align-self: flex-start;
+  .list-header-actions {
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+
+  .beta-transition-notice {
+    flex-wrap: wrap;
+  }
+
+  .beta-notice-dismiss {
+    margin-left: 2.07rem;
   }
 
   .filters {

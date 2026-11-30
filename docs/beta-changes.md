@@ -1,12 +1,11 @@
 # Beta changes compared with `main`
 
-This local branch contains the reconstructed work for the requested beta features. It is **not published**.
+This branch carries the Beta feature set for the pre-release `1.1.0-beta.1`. The moving branch is for ongoing tests; this tag pins one immutable snapshot.
 
 - Local branch: `beta`
+- Prerelease tag: `1.1.0-beta.1` (unprefixed, as requested)
 - Base: refreshed `origin/main` at `dcbabf82ac798ca1d573ae66f93054b9ab6fcd0f`
 - Worktree: `/home/hermes/projects/collectabase-beta`
-
-A fresh `git fetch origin` succeeded before this branch was rebased. A read-only `git ls-remote` query found no remote refs named `beta`, `nightly`, or `develop` at that time.
 
 ## Console catalog and metadata matching
 
@@ -22,7 +21,7 @@ A fresh `git fetch origin` succeeded before this branch was rebased. A read-only
 - The requested completeness tier is preferred when present. Missing tiers fall back only to the same provider's generic value (PriceCharting Loose or eBay's mixed-condition Market median). Existing values are left unchanged if no usable quote is found.
 - Added separate **Update entire library** and **Update items without a price** actions. Full refresh overwrites current values; missing-only uses a conditional update so concurrent values are not overwritten. Price-history rows preserve provider and tier provenance.
 - Bulk jobs are persisted in SQLite with a stable request ID, one-active-job guard, lease fencing, progress/outcome/pending counts, cancellation, stale-worker reconciliation before a new start, and request-ID recovery. Expired jobs are reaped before the single-active-job guard rejects a new request. Bulk start and cancellation require admin access. The UI persists pending recovery information in session storage before starting and keeps retries idempotent.
-- Shared request budgets are reserved in the database across workers: PriceCharting is paced at one request per second and eBay Browse is capped at 4,000 automated Browse requests per UTC day. These values follow the previous provider review; current network access prevented a fresh remote terms check.
+- Shared request budgets are reserved in the database across workers: PriceCharting is paced at one request per second and eBay Browse is capped at 4,000 automated Browse requests per UTC day. These limits follow the previous provider review and were not revalidated against provider terms in this release pass.
 
 ## Schema and migrations
 
@@ -31,12 +30,14 @@ A fresh `git fetch origin` succeeded before this branch was rebased. A read-only
 
 ## Verification recorded locally
 
-- Backend CI command (including the added test modules): **128 tests passed**.
-- Frontend: Vite production build passed, `vue-tsc --noEmit` passed, and **23 Node tests passed**.
+- Backend CI command (including the added test modules): **129 tests passed**.
+- Frontend: Vite production build passed, `vue-tsc --noEmit` passed, and **27 Node tests passed**.
 - Migration/seed coverage: existing populated platform table, fresh default platform seed, and a single Alembic head.
 - Provider integrations were exercised with mocks/fixtures; no live price lookup was run.
 
-## Not done
+## Beta release and UI notices
 
-- No push, pull request, or merge was performed.
-- The branch was rebased onto the freshly fetched `origin/main`. Fetch again and re-check remote refs before any future publication; no push has been performed.
+- Application/package version is `1.1.0-beta.1`; the requested unprefixed SemVer tag is accepted by the container publishing workflow. Stable remains `v1.0.0`.
+- CI runs on the `beta` branch. A push of the prerelease tag triggers the GHCR image workflow; prerelease tags do not create a `latest` image alias.
+- The compact red BETA badge and hover warning appear only on My Collection. A dismissible rollback notice appears there once per browser for this Beta version, using local storage.
+- The Compose file, data paths, and existing environment-variable names remain unchanged. Beta can advance the SQLite schema beyond what Stable understands. Before switching, create a full backup including the database and uploaded files. To roll back safely, stop Beta, restore the pre-Beta database and uploads to the same host paths before starting Stable. Do not start Stable against a Beta-migrated database, and do not run Stable and Beta against the same database concurrently. Changes made after the backup must be exported separately.
