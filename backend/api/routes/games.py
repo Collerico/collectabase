@@ -3,12 +3,13 @@ import re
 import sqlite3
 from typing import Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks
 
 from ..errors import conflict, not_found
 from ..schemas import GameCreate, GameUpdate, PlatformCreate
-from ...database import dict_from_row, get_db
+from ...database import dict_from_row, get_app_meta, get_db
 from ...services.lookup_service import cache_remote_cover
+from ...price_automation import run_auto_price_on_add
 
 router = APIRouter()
 
@@ -98,7 +99,7 @@ async def list_games(
 
 
 @router.post("/api/games")
-async def create_game(game: GameCreate, force: bool = False):
+async def create_game(game: GameCreate, background_tasks: BackgroundTasks, force: bool = False):
     if not force:
         with get_db() as db:
             existing = db.execute(
@@ -159,7 +160,15 @@ async def create_game(game: GameCreate, force: bool = False):
             ),
         )
         db.commit()
-        return {"id": cursor.lastrowid, "message": "Game created successfully"}
+        game_id = cursor.lastrowid
+
+    enabled = str(get_app_meta("auto_price_on_add_enabled", "1") or "1").strip().lower() not in {"0", "false", "off", "no"}
+    pricing_status = "skipped"
+    if enabled and not game.is_wishlist and game.current_value is None:
+        background_tasks.add_task(run_auto_price_on_add, game_id)
+        pricing_status = "queued"
+
+    return {"id": game_id, "message": "Game created successfully", "price_update_status": pricing_status}
 
 
 @router.get("/api/games/{game_id}")

@@ -12,6 +12,7 @@ import httpx
 
 from ....database import get_app_meta_many
 from ..utils import _env_any, _trim_outliers_and_median
+from ..api_limits import EBAY_BROWSE_DAILY_LIMIT, reserve_daily_api_request
 
 _EBAY_TOKEN_CACHE = {"token": None, "expires_at": 0.0}
 logger = logging.getLogger(__name__)
@@ -495,6 +496,7 @@ async def fetch_ebay_market_price(
     authorization_rejected = False
     authorization_status = None
     deadline_exhausted = False
+    quota_exhausted = False
 
     try:
         async with httpx.AsyncClient(timeout=12) as client:
@@ -506,6 +508,15 @@ async def fetch_ebay_market_price(
                         deadline_exhausted = True
                         break
                     request_timeout = min(_DEEP_SEARCH_REQUEST_TIMEOUT_SECONDS, remaining)
+                try:
+                    reserved = reserve_daily_api_request("ebay_browse", EBAY_BROWSE_DAILY_LIMIT)
+                except Exception as exc:
+                    logger.warning("eBay API quota reservation failed (%s)", type(exc).__name__)
+                    quota_exhausted = True
+                    break
+                if not reserved:
+                    quota_exhausted = True
+                    break
                 requests_made += 1
                 try:
                     request = client.get(
@@ -643,6 +654,16 @@ async def fetch_ebay_market_price(
         ",".join(f"{tier}:{len(values)}" for tier, values in tier_prices.items()) or "none",
     )
     if median_price is None:
+        if quota_exhausted:
+            return {
+                "error": "eBay automated daily request budget is exhausted or unavailable.",
+                "quota_exhausted": True,
+                "search_complete": False,
+                "failed_searches": failed_requests,
+                "skipped_searches": skipped_requests,
+                "truncated_searches": truncated_searches,
+                "requests_made": requests_made,
+            }
         if deep_search and (failed_requests or deadline_exhausted or truncated_searches):
             if rate_limited:
                 reason = "eBay deep search was rate-limited."
@@ -699,6 +720,8 @@ async def fetch_ebay_market_price(
         "price_min": round(min_price, 2),
         "price_max": round(max_price, 2),
         "price_options": price_options,
+        "quota_exhausted": quota_exhausted,
+        "requests_made": requests_made,
     }
     for tier in ("loose", "complete", "new"):
         summary = tier_summaries.get(tier)
@@ -708,7 +731,7 @@ async def fetch_ebay_market_price(
     if deep_search:
         result["search_complete"] = (
             failed_requests == 0 and skipped_requests == 0
-            and truncated_searches == 0 and not deadline_exhausted
+            and truncated_searches == 0 and not deadline_exhausted and not quota_exhausted
         )
         result["failed_searches"] = failed_requests
         result["skipped_searches"] = skipped_requests

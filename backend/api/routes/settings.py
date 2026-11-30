@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from ...database import get_app_meta_many, get_db, set_app_meta
 from ...services.backup_service import _backup_destination_dir
 from ...version import APP_VERSION
+from ...services.price.api_limits import get_ebay_daily_quota_status
 from ..security import admin_protection_status, require_admin_access
 
 router = APIRouter()
@@ -51,6 +52,10 @@ class SchedulerUpdate(BaseModel):
 class AutoBackupUpdate(BaseModel):
     enabled: bool = True
     retention: int = Field(default=14, ge=1, le=90)
+
+
+class AutoPriceOnAddUpdate(BaseModel):
+    enabled: bool
 
 
 
@@ -228,12 +233,18 @@ async def settings_info():
             "last_auto_backup_name",
             "last_auto_backup_error",
             "ebay_include_shipping",
+            "auto_price_on_add_enabled",
         ]
     )
     
     interval = _safe_int(meta.get("apscheduler_interval", 0), 0)
     auto_backup_enabled = str(meta.get("auto_backup_enabled", "1")).strip().lower() not in {"0", "false", "off", "no"}
     auto_backup_retention = max(1, min(_safe_int(meta.get("auto_backup_retention", 14), 14), 90))
+    auto_price_on_add_enabled = str(meta.get("auto_price_on_add_enabled", "1")).strip().lower() not in {"0", "false", "off", "no"}
+    try:
+        ebay_quota = get_ebay_daily_quota_status()
+    except Exception:
+        ebay_quota = {"limit": 4000, "used": 0, "remaining": 4000}
     scheduler = {
         "scheduler_enabled": interval > 0 or auto_backup_enabled,
         "price_scheduler_enabled": interval > 0,
@@ -263,6 +274,10 @@ async def settings_info():
         "ebay_client_id_set": bool(ebay_client_id),
         "ebay_client_secret_set": bool(ebay_client_secret),
         "ebay_include_shipping": str(_meta_value("ebay_include_shipping", "0")).strip().lower() in {"1", "true", "yes", "on"},
+        "auto_price_on_add_enabled": auto_price_on_add_enabled,
+        "ebay_browse_quota_limit": ebay_quota["limit"],
+        "ebay_browse_quota_used": ebay_quota["used"],
+        "ebay_browse_quota_remaining": ebay_quota["remaining"],
         "rawg_configured": bool(rawg_key),
         "total_items": total_items,
         "game_items": game_items,
@@ -343,6 +358,12 @@ async def update_scheduler_settings(payload: SchedulerUpdate, _admin: None = Dep
     from ...scheduler import update_scheduler
     update_scheduler()
     return {"ok": True, "interval": payload.interval}
+
+
+@router.post("/api/settings/price-automation")
+async def update_price_automation_settings(payload: AutoPriceOnAddUpdate, _admin: None = Depends(require_admin_access)):
+    set_app_meta("auto_price_on_add_enabled", "1" if payload.enabled else "0")
+    return {"ok": True, "auto_price_on_add_enabled": payload.enabled}
 
 
 @router.post("/api/settings/auto-backup")

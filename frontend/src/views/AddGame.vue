@@ -868,7 +868,13 @@ async function saveGame() {
     }
     if (res.ok) {
       saveForced.value = false
-      notifySuccess(isEditMode.value ? 'Game updated.' : 'Game created.')
+      if (isEditMode.value) {
+        notifySuccess('Game updated.')
+      } else if (res.data?.price_update_status === 'queued') {
+        notifySuccess('Game created; automatic price lookup queued.')
+      } else {
+        notifySuccess('Game created.')
+      }
       // Invalidate the Pinia cache so GamesList reflects the change immediately
       useGameStore().refresh()
       router.push(isEditMode.value ? `/game/${editId.value}` : '/')

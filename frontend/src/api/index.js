@@ -56,7 +56,10 @@ export const priceApi = {
   manual: (id, payload) => apiPost(`/api/games/${id}/price-manual`, payload),
   deleteHistory: (id, entryId) => apiDelete(`/api/games/${id}/price-history/${entryId}`),
   applyCatalog: (id, catalogId) => apiPost(`/api/games/${id}/price-from-catalog`, { catalog_id: catalogId }),
-  bulk: (limit) => apiPost(`/api/prices/update-all?limit=${limit}`)
+  bulk: (payload) => apiPost('/api/prices/update-all', payload),
+  job: (id) => apiGet(`/api/jobs/${encodeURIComponent(id)}`),
+  jobByRequestId: (requestId) => apiGet(`/api/prices/update-requests/${encodeURIComponent(requestId)}`),
+  cancelJob: (id) => apiPost(`/api/jobs/${encodeURIComponent(id)}/cancel`)
 }
 
 export const settingsApi = {
@@ -64,6 +67,7 @@ export const settingsApi = {
   updateSecrets: (payload) => apiPost('/api/settings/secrets', payload),
   updateScheduler: (payload) => apiPost('/api/settings/scheduler', payload),
   updateAutoBackup: (payload) => apiPost('/api/settings/auto-backup', payload),
+  updatePriceAutomation: (payload) => apiPost('/api/settings/price-automation', payload),
   clearCovers: () => apiPost('/api/settings/clear-covers'),
   clearDatabase: () => apiDelete('/api/database/clear'),
   bulkEnrich: (limit) => apiPost(`/api/enrich/all?limit=${limit}`)

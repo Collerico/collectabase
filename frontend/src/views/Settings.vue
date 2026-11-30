@@ -254,6 +254,10 @@
             <span>{{ formatTimestamp(info.last_bulk_price_update_at) }}</span>
           </div>
           <div class="info-item">
+            <label>eBay automated daily budget</label>
+            <span>{{ info.ebay_browse_quota_used ?? 0 }} / {{ info.ebay_browse_quota_limit ?? 4000 }} used · {{ info.ebay_browse_quota_remaining ?? 4000 }} remaining</span>
+          </div>
+          <div class="info-item">
             <label>Catalog Scrape</label>
             <span>{{ formatTimestamp(info.last_catalog_scrape_at) }}</span>
           </div>
@@ -276,6 +280,18 @@
                 {{ schedulerSaving ? 'Saving…' : 'Save Schedule' }}
               </button>
             </div>
+          </div>
+
+          <div class="subpanel">
+            <h3>Price estimate when adding an item</h3>
+            <p class="text-muted mb-2">If enabled, estimate the value after creating an owned item whose current value is blank. Explicit values and wishlist items are left alone.</p>
+            <label class="clear-check">
+              <input v-model="autoPriceOnAddEnabled" type="checkbox" />
+              Search automatically when a new item has no current value
+            </label>
+            <button @click="savePriceAutomation" class="btn btn-secondary mt-2" :disabled="priceAutomationSaving">
+              {{ priceAutomationSaving ? 'Saving…' : 'Save Price Automation' }}
+            </button>
           </div>
 
           <div class="subpanel">
@@ -318,16 +334,25 @@
 
           <div class="subpanel">
             <h3>Bulk Price Update</h3>
-            <p class="text-muted mb-2">Refresh market values across the library.</p>
-            <div class="flex gap-2 items-center mb-2 wrap-mobile">
-              <label class="text-muted">Limit per run:</label>
-              <input v-model.number="priceLimit" type="number" min="1" max="500" class="limit-input" />
+            <p class="text-muted mb-2">PriceCharting’s configured official API is preferred for supported items; otherwise configured eBay Browse is used. These actions do not use the local catalog or automatic scraping.</p>
+            <p class="text-muted mb-2">Full refresh overwrites current values. Missing-only fills values that remain blank.</p>
+            <div class="flex gap-2 items-center wrap-mobile">
+              <button @click="runBulkPriceUpdate('all')" class="btn btn-primary" :disabled="priceUpdating">
+                {{ priceUpdating && priceJobMode === 'all' ? `Updating all… (${priceProgress.done}/${priceProgress.total})` : 'Update entire library' }}
+              </button>
+              <button @click="runBulkPriceUpdate('missing')" class="btn btn-secondary" :disabled="priceUpdating">
+                {{ priceUpdating && priceJobMode === 'missing' ? `Filling blanks… (${priceProgress.done}/${priceProgress.total})` : 'Update items without a price' }}
+              </button>
             </div>
-            <button @click="runBulkPriceUpdate" class="btn btn-primary" :disabled="priceUpdating">
-              {{ priceUpdating ? `Updating… (${priceProgress.done}/${priceProgress.total})` : 'Run Bulk Price Update' }}
-            </button>
-            <div v-if="priceUpdateDone" class="result-box mt-2">
-              {{ priceProgress.success }} updated, {{ priceProgress.failed }} not found, {{ priceProgress.total }} total.
+            <p v-if="priceJobMessage" class="text-muted mt-2" role="status" aria-live="polite">{{ priceJobMessage }}</p>
+            <div v-if="priceUpdating" class="result-box mt-2" role="status" aria-live="polite">
+              {{ priceProgress.done }} of {{ priceProgress.total }} resolved · {{ priceProgress.pending }} pending
+              <button v-if="priceJobId" @click="cancelPriceUpdate" class="btn btn-secondary btn-small ml-2">Cancel</button>
+              <button v-else @click="retryPendingPriceJob" class="btn btn-secondary btn-small ml-2">Retry safely</button>
+            </div>
+            <div v-if="priceUpdateDone" class="result-box mt-2" :class="{ 'price-job-error': ['error', 'cancelled'].includes(priceJobState) }" role="status" aria-live="polite">
+              {{ priceJobState }} · {{ priceProgress.done }} of {{ priceProgress.total }} resolved:
+              {{ priceProgress.success }} updated, {{ priceProgress.failed }} failed, {{ priceProgress.skipped }} skipped, {{ priceProgress.pending }} pending.
             </div>
           </div>
         </div>
@@ -451,8 +476,10 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { backupsApi, importApi, priceApi, settingsApi } from '../api'
+import { clearPendingPriceJob, loadPendingPriceJob, savePendingPriceJob } from '../utils/pendingPriceJob.js'
+import { isTerminalPriceJob, priceJobProgress } from '../utils/jobStatus.js'
 import { getAdminApiKey, setAdminApiKey } from '../api/http'
 import { notifyError, notifySuccess } from '../composables/useNotifications'
 import { loadUiPrefs, setUiPrefs } from '../utils/uiPreferences'
@@ -481,8 +508,15 @@ const restoreConfirmation = ref('')
 const restoring = ref(false)
 const priceUpdating = ref(false)
 const priceUpdateDone = ref(false)
-const priceLimit = ref(100)
-const priceProgress = ref({ success: 0, failed: 0, total: 0, done: 0 })
+const priceProgress = ref({ success: 0, failed: 0, skipped: 0, pending: 0, total: 0, done: 0 })
+const priceJobId = ref('')
+const priceJobMode = ref('')
+const priceJobState = ref('')
+const priceJobMessage = ref('')
+const priceRequestId = ref('')
+let pricePollTimer = null
+const autoPriceOnAddEnabled = ref(true)
+const priceAutomationSaving = ref(false)
 const schedulerInterval = ref(0)
 const schedulerSaving = ref(false)
 const autoBackupEnabled = ref(true)
@@ -715,6 +749,7 @@ async function loadInfo() {
       schedulerInterval.value = res.data.scheduler_interval || 0
       autoBackupEnabled.value = res.data.auto_backup_enabled !== false
       autoBackupRetention.value = res.data.auto_backup_retention || 14
+      autoPriceOnAddEnabled.value = res.data.auto_price_on_add_enabled !== false
     } else {
       const detail = res.data?.detail
       notifyError(detail?.message || detail || 'Failed to load settings.')
@@ -750,27 +785,156 @@ async function runBulkEnrich() {
   }
 }
 
-async function runBulkPriceUpdate() {
+function newPriceRequestId() {
+  try {
+    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  } catch {
+    // Use the random fallback below in browsers where crypto is unavailable.
+  }
+  return `price-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+function updatePriceJob(job) {
+  if (!job) return
+  priceJobId.value = job.id || priceJobId.value
+  priceJobMode.value = job.mode || priceJobMode.value
+  priceJobState.value = job.state || ''
+  priceProgress.value = priceJobProgress(job)
+  priceUpdateDone.value = isTerminalPriceJob(job.state)
+  if (!priceUpdateDone.value) return
+
+  priceUpdating.value = false
+  if (!clearPendingPriceJob()) {
+    priceJobMessage.value = 'The job finished, but this browser could not clear its saved recovery key.'
+  }
+  if (job.state === 'done') {
+    notifySuccess(`Bulk price update finished (${priceProgress.value.success} updated).`)
+    priceJobMessage.value = ''
+  } else if (job.state === 'cancelled') {
+    priceJobMessage.value = `Job cancelled; ${priceProgress.value.pending} items remain pending.`
+  } else {
+    priceJobMessage.value = job.error || `Job failed; ${priceProgress.value.pending} items remain pending.`
+    notifyError('Bulk price update ended with an error.')
+  }
+  loadInfo()
+}
+
+function stopPricePolling() {
+  if (pricePollTimer) clearTimeout(pricePollTimer)
+  pricePollTimer = null
+}
+
+function schedulePricePoll(requestId, delay = 1600) {
+  stopPricePolling()
+  pricePollTimer = setTimeout(() => reconcilePendingPriceJob(requestId), delay)
+}
+
+async function reconcilePendingPriceJob(requestId) {
+  if (!priceUpdating.value || requestId !== priceRequestId.value) return
+  try {
+    const res = await priceApi.jobByRequestId(requestId)
+    if (res.ok) {
+      updatePriceJob(res.data)
+      if (!isTerminalPriceJob(res.data?.state)) schedulePricePoll(requestId)
+      return
+    }
+    priceJobMessage.value = 'The server has not confirmed this request yet. The same request key is retained; retry safely to recover or start it once.'
+  } catch {
+    priceJobMessage.value = 'Could not confirm the job status. The same request key is retained to prevent duplicate work.'
+  }
+  schedulePricePoll(requestId, 3000)
+}
+
+async function submitBulkPriceRequest(requestId, mode) {
+  priceJobMessage.value = 'Submitting or recovering the existing request…'
+  try {
+    const res = await priceApi.bulk({ request_id: requestId, mode })
+    if (res.ok) {
+      updatePriceJob(res.data)
+      if (!isTerminalPriceJob(res.data?.state)) schedulePricePoll(requestId)
+      return
+    }
+    if (res.status === 409) {
+      clearPendingPriceJob()
+      priceUpdating.value = false
+      priceRequestId.value = ''
+      priceJobMessage.value = ''
+      notifyError(res.data?.detail || 'Another bulk price update is already running.')
+      return
+    }
+    priceJobMessage.value = 'The request outcome is uncertain; checking the saved request ID.'
+  } catch {
+    priceJobMessage.value = 'The request response was lost; checking the same idempotency key before any retry.'
+  }
+  schedulePricePoll(requestId, 500)
+}
+
+async function runBulkPriceUpdate(mode) {
+  if (priceUpdating.value) return
+  const requestId = newPriceRequestId()
+  if (!savePendingPriceJob({ requestId, mode })) {
+    notifyError('This browser cannot save job recovery state, so the bulk update was not started.')
+    return
+  }
+  priceRequestId.value = requestId
+  priceJobId.value = ''
+  priceJobMode.value = mode
+  priceJobState.value = 'running'
   priceUpdating.value = true
   priceUpdateDone.value = false
-  priceProgress.value = { success: 0, failed: 0, total: 0, done: 0 }
+  priceJobMessage.value = ''
+  priceProgress.value = { success: 0, failed: 0, skipped: 0, pending: 0, total: 0, done: 0 }
+  await submitBulkPriceRequest(requestId, mode)
+}
+
+async function retryPendingPriceJob() {
+  const pending = loadPendingPriceJob()
+  if (!pending) return
+  priceRequestId.value = pending.requestId
+  priceJobMode.value = pending.mode
+  priceUpdating.value = true
+  await submitBulkPriceRequest(pending.requestId, pending.mode)
+}
+
+async function cancelPriceUpdate() {
+  if (!priceJobId.value) return
   try {
-    const res = await priceApi.bulk(priceLimit.value)
-    if (res.ok) {
-      const data = res.data
-      priceProgress.value = { ...data, done: data.total }
-      priceUpdateDone.value = true
-      notifySuccess(`Bulk price update finished (${data?.success ?? 0} updated).`)
-    } else {
-      const detail = res.data?.detail
-      notifyError(detail?.message || detail || 'Bulk price update failed.')
-    }
-  } catch (e) {
-    console.error('Bulk price update failed:', e)
-    notifyError('Bulk price update failed.')
-  } finally {
-    priceUpdating.value = false
+    const res = await priceApi.cancelJob(priceJobId.value)
+    if (res.ok) updatePriceJob(res.data)
+    else notifyError('Could not cancel the price update.')
+  } catch {
+    notifyError('Could not cancel the price update.')
   }
+}
+
+async function savePriceAutomation() {
+  const previous = Boolean(info.value.auto_price_on_add_enabled)
+  priceAutomationSaving.value = true
+  try {
+    const res = await settingsApi.updatePriceAutomation({ enabled: Boolean(autoPriceOnAddEnabled.value) })
+    if (res.ok) {
+      info.value.auto_price_on_add_enabled = Boolean(res.data.auto_price_on_add_enabled)
+      notifySuccess('Automatic price-on-add setting saved.')
+    } else {
+      autoPriceOnAddEnabled.value = previous
+      notifyError('Failed to save automatic price-on-add setting.')
+    }
+  } catch {
+    autoPriceOnAddEnabled.value = previous
+    notifyError('Failed to save automatic price-on-add setting.')
+  } finally {
+    priceAutomationSaving.value = false
+  }
+}
+
+async function restorePendingPriceJob() {
+  const pending = loadPendingPriceJob()
+  if (!pending) return
+  priceRequestId.value = pending.requestId
+  priceJobMode.value = pending.mode
+  priceUpdating.value = true
+  priceJobMessage.value = 'Restoring the saved bulk price update status…'
+  await reconcilePendingPriceJob(pending.requestId)
 }
 
 async function exportCSV() {
@@ -913,7 +1077,11 @@ async function clearDatabase() {
   }
 }
 
-onMounted(loadInfo)
+onMounted(async () => {
+  await loadInfo()
+  await restorePendingPriceJob()
+})
+onUnmounted(stopPricePolling)
 </script>
 
 <style scoped>
@@ -1183,6 +1351,11 @@ onMounted(loadInfo)
   border-radius: var(--radius-md, 0.5rem);
   font-size: 0.9rem;
   color: var(--success);
+}
+
+.result-box.price-job-error {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 45%, transparent);
 }
 
 .danger-card {

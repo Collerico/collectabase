@@ -799,6 +799,7 @@ function priceSourceLabel(source) {
     pricecharting: 'PriceCharting',
     pricecharting_local: 'PriceCharting · local catalog',
     pricecharting_scrape: 'PriceCharting · live scrape',
+    pricecharting_api: 'PriceCharting · official API',
     ebay: 'eBay',
     direct_ebay: 'eBay · direct Browse',
     ebay_market: 'eBay · mixed-condition market',
@@ -806,6 +807,7 @@ function priceSourceLabel(source) {
     ebay_cib: 'eBay · CIB listings',
     ebay_new: 'eBay · New condition listings',
     ebay_conditions: 'eBay · condition tiers',
+    ebay_condition_tiers: 'eBay · explicit condition tiers',
     manual: 'Manual',
     'Start Value': 'Start Value'
   }

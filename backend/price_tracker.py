@@ -11,6 +11,19 @@ from .api.routes.games import _parse_alt_titles
 from .api.security import require_admin_access
 from .database import dict_from_row, get_db, set_app_meta
 from . import jobs
+from .price_automation import fetch_automated_price
+from .price_update_jobs import (
+    JobLeaseLost,
+    cancel_job as cancel_persistent_price_job,
+    commit_job_outcome,
+    create_or_get_job,
+    finish_job,
+    get_job as get_persistent_price_job,
+    get_job_by_request_id,
+    get_job_items,
+    list_active_jobs as list_persistent_price_jobs,
+    renew_job_lease,
+)
 
 from .services.price.utils import (
     PLATFORM_SLUGS, _to_eur, get_eur_rate, _normalize_text
@@ -393,126 +406,115 @@ async def delete_price_history_entry(game_id: int, entry_id: int):
     return {"ok": True}
 
 
+class BulkPriceUpdateRequest(BaseModel):
+    mode: str
+    request_id: str
+
+
 @router.post("/api/prices/update-all")
 async def bulk_price_update(
+    payload: BulkPriceUpdateRequest,
     background_tasks: BackgroundTasks,
-    limit: int = 100,
-    _admin: None = Depends(require_admin_access),
 ):
-    """Kick off a background job to fetch prices for up to `limit` games.
-    Returns immediately with a job_id. Poll /api/jobs/{job_id} for progress.
-    """
+    """Start or recover an idempotent full-library or missing-only price update."""
+    if payload.mode not in {"all", "missing"}:
+        raise HTTPException(status_code=422, detail="mode must be 'all' or 'missing'.")
+
+    where = "WHERE g.is_wishlist = 0"
+    if payload.mode == "missing":
+        where += " AND g.current_value IS NULL"
     with get_db() as db:
-        try:
-            rows = db.execute(
-                """
-                SELECT g.id, g.title, g.item_type, p.name as platform_name
-                FROM games g
-                LEFT JOIN platforms p ON g.platform_id = p.id
-                WHERE g.is_wishlist = 0
-                ORDER BY g.id ASC
-                LIMIT ?
-                """,
-                (limit,),
-            ).fetchall()
-        except Exception as e:
-            logger.warning(f"Bulk price update query with is_wishlist filter failed, falling back: {e}")
-            rows = db.execute(
-                """
-                SELECT g.id, g.title, g.item_type, p.name as platform_name
-                FROM games g
-                LEFT JOIN platforms p ON g.platform_id = p.id
-                ORDER BY g.id ASC
-                LIMIT ?
-                """,
-                (limit,),
-            ).fetchall()
-        game_list = [dict_from_row(r) for r in rows]
+        rows = db.execute(
+            f"""
+            SELECT g.id, g.title, g.item_type, g.completeness, p.name AS platform_name
+            FROM games g
+            LEFT JOIN platforms p ON g.platform_id = p.id
+            {where}
+            ORDER BY g.id ASC
+            """
+        ).fetchall()
+        items = [dict_from_row(row) for row in rows]
 
-    job_id = jobs.start("bulk_price_update", total=len(game_list))
-    background_tasks.add_task(_run_bulk_price_update, job_id, game_list)
-    return {"job_id": job_id, "total": len(game_list), "state": "running"}
+    try:
+        job, created, lease_token = create_or_get_job(payload.request_id, payload.mode, items)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if created and job["state"] == "running":
+        background_tasks.add_task(_run_bulk_price_update, job["id"], lease_token)
+    return job
 
 
-async def _run_bulk_price_update(job_id: str, game_list: list) -> None:
-    eur_rate = await get_eur_rate()
-    success = 0
-    failed = 0
-
-    for i, game in enumerate(game_list):
-        jobs.update(job_id, progress=i + 1)
-
-        item_type = game.get("item_type") or "game"
-        is_pc_supported = item_type in ("game", "console", "controller", "accessory", "funko", "comic")
-        
-        if not is_pc_supported:
-            failed += 1
-            await asyncio.sleep(0.01)
-            continue
-
-        catalog = _lookup_local_catalog_price(game["title"], game.get("platform_name") or "")
-        if not catalog:
-            catalog = _lookup_local_catalog_price(game["title"], "")
-
-        if catalog:
-            with get_db() as db:
-                db.execute(
-                    """
-                    INSERT INTO price_history
-                        (game_id, source, loose_price, complete_price, new_price, eur_rate, pricecharting_id)
-                    VALUES (?, 'pricecharting', ?, ?, ?, 1.0, ?)
-                    """,
-                    (
-                        game["id"],
-                        catalog["loose_eur"],
-                        catalog["cib_eur"],
-                        catalog["new_eur"],
-                        catalog["pricecharting_id"] or None,
-                    ),
+async def _run_bulk_price_update(job_id: str, lease_token: str) -> None:
+    """Run durable job items; item data and counters survive process restarts."""
+    items = get_job_items(job_id)
+    if items is None:
+        finish_job(job_id, lease_token, state="error", error="Job item snapshot is unavailable.")
+        return
+    eur_rate = None
+    try:
+        for game in items:
+            if not renew_job_lease(job_id, lease_token):
+                return
+            result = await fetch_automated_price(game, eur_rate=eur_rate)
+            if result.get("eur_rate") is not None:
+                eur_rate = result["eur_rate"]
+            status = result.get("status")
+            if status == "quota_exhausted":
+                finish_job(
+                    job_id, lease_token, state="error",
+                    error="eBay daily request budget is exhausted; remaining items are pending.",
                 )
-                db.commit()
-            success += 1
-            await asyncio.sleep(0.1)
-            continue
-
-        pc = await fetch_pricecharting(game["title"], game["platform_name"] or "")
-        if pc:
-            with get_db() as db:
-                db.execute(
-                    """
-                    INSERT INTO price_history
-                        (game_id, source, loose_price, complete_price, new_price, eur_rate, pricecharting_id)
-                    VALUES (?, 'pricecharting', ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        game["id"],
-                        _to_eur(pc["loose_usd"], eur_rate),
-                        _to_eur(pc["cib_usd"], eur_rate),
-                        _to_eur(pc["new_usd"], eur_rate),
-                        eur_rate,
-                        pc["pricecharting_id"],
-                    ),
+                return
+            outcome = "success" if status == "priced" else "skipped" if status == "no_provider" else "failed"
+            try:
+                updated = commit_job_outcome(
+                    job_id,
+                    lease_token,
+                    int(game["id"]),
+                    outcome=outcome,
+                    result=result if outcome == "success" else None,
+                    only_missing=(get_persistent_price_job(job_id) or {}).get("mode") == "missing",
                 )
-                db.commit()
-            success += 1
-        else:
-            failed += 1
+            except JobLeaseLost:
+                return
+            except Exception as exc:
+                logger.warning("Bulk price item persistence failed error_type=%s", type(exc).__name__)
+                try:
+                    updated = commit_job_outcome(
+                        job_id, lease_token, int(game["id"]), outcome="failed"
+                    )
+                except JobLeaseLost:
+                    return
+            if updated.get("state") != "running":
+                return
+    except Exception as exc:
+        logger.warning("Bulk price update job failed error_type=%s", type(exc).__name__)
+        finish_job(job_id, lease_token, state="error", error="Bulk price worker failed; remaining items are pending.")
 
-        await asyncio.sleep(0.4)  # stay polite to PriceCharting.
 
-    finished_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    set_app_meta("last_bulk_price_update_at", finished_at)
-    set_app_meta("last_bulk_price_update_success", str(success))
-    set_app_meta("last_bulk_price_update_failed", str(failed))
-    set_app_meta("last_bulk_price_update_total", str(len(game_list)))
-    set_app_meta("last_bulk_price_update_error", "")
-    jobs.finish(job_id, success=success, failed=failed)
+@router.get("/api/prices/update-requests/{request_id}")
+async def get_bulk_price_job_by_request(request_id: str):
+    job = get_job_by_request_id(request_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Price update request not found")
+    return job
 
 
 @router.get("/api/jobs/{job_id}")
 async def get_job_status(job_id: str):
-    """Poll the status of a background job."""
+    """Poll persistent bulk price jobs or legacy in-memory jobs."""
+    job = get_persistent_price_job(job_id)
+    if job:
+        return job
     job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+@router.post("/api/jobs/{job_id}/cancel")
+async def cancel_price_job(job_id: str):
+    job = cancel_persistent_price_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     return job
@@ -520,8 +522,8 @@ async def get_job_status(job_id: str):
 
 @router.get("/api/jobs")
 async def list_active_jobs():
-    """Return all currently running background jobs."""
-    return jobs.list_active()
+    """Return active jobs from persistent and legacy stores."""
+    return [*list_persistent_price_jobs(), *jobs.list_active()]
 
 
 class ManualPriceEntry(BaseModel):

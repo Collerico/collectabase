@@ -4,6 +4,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from contextlib import closing
@@ -118,14 +119,36 @@ class ApiSmokeTest(unittest.TestCase):
         os.environ["DATABASE_URL"] = f"sqlite:///{db_path.as_posix()}"
         os.environ["UPLOADS_DIR"] = uploads_dir.as_posix()
 
-        from backend.main import app
+        # Provider test modules may import the shared session factory before this
+        # class sets its isolated test database; rebind that factory explicitly.
+        from sqlalchemy import create_engine
+        import backend.db.session as database_session
+        from backend.db.session import SessionLocal
+        test_engine = create_engine(
+            os.environ["DATABASE_URL"], connect_args={"check_same_thread": False}
+        )
+        SessionLocal.configure(bind=test_engine)
+        database_session.engine = test_engine
 
+        from backend.main import app
+        # Restore swaps the active database file; dispose the same test engine
+        # that backs SessionLocal before that atomic replacement.
+        from backend.services import backup_service
+        backup_service.engine = test_engine
+
+        # API smoke coverage must never call external pricing APIs.
+        cls.auto_price_patch = patch(
+            "backend.api.routes.games.run_auto_price_on_add",
+            new=AsyncMock(return_value={"status": "no_provider"}),
+        )
+        cls.auto_price_patch.start()
         cls.client = TestClient(app)
         cls.client.__enter__()
 
     @classmethod
     def tearDownClass(cls):
         cls.client.__exit__(None, None, None)
+        cls.auto_price_patch.stop()
 
     def _db_path(self) -> str:
         url = os.environ["DATABASE_URL"]
@@ -176,6 +199,10 @@ class ApiSmokeTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         platforms = r.json()
         self.assertTrue(len(platforms) > 0)
+        from backend.database import DEFAULT_PLATFORMS
+        platform_names = {platform["name"] for platform in platforms}
+        self.assertTrue({name for name, _manufacturer, _kind in DEFAULT_PLATFORMS}.issubset(platform_names))
+        self.assertIn("Atari 2600", platform_names)
 
         payload = {
             "title": "Smoke Test Game",
@@ -207,6 +234,141 @@ class ApiSmokeTest(unittest.TestCase):
 
         r = self.client.delete(f"/api/games/{game_id}")
         self.assertEqual(r.status_code, 200)
+
+    def test_auto_price_on_add_is_enabled_by_default_and_respects_explicit_values_and_wishlists(self):
+        from backend.api.routes import games as games_route
+
+        info = self.client.get("/api/settings/info")
+        self.assertEqual(info.status_code, 200)
+        self.assertTrue(info.json()["auto_price_on_add_enabled"])
+
+        platform = self._platform_by_name("NES")
+        with patch.object(games_route, "run_auto_price_on_add", new_callable=AsyncMock) as auto_price:
+            disabled = self.client.post("/api/settings/price-automation", json={"enabled": False})
+            self.assertEqual(disabled.status_code, 200)
+            skipped = self.client.post("/api/games", json={
+                "title": "Auto Price Disabled Test", "platform_id": platform["id"],
+                "item_type": "game", "is_wishlist": False,
+            })
+            self.assertEqual(skipped.status_code, 200)
+            self.assertEqual(skipped.json()["price_update_status"], "skipped")
+            auto_price.assert_not_awaited()
+
+            enabled = self.client.post("/api/settings/price-automation", json={"enabled": True})
+            self.assertEqual(enabled.status_code, 200)
+            blank = self.client.post("/api/games", json={
+                "title": "Auto Price Blank Value Test", "platform_id": platform["id"],
+                "item_type": "game", "is_wishlist": False,
+            })
+            self.assertEqual(blank.status_code, 200)
+            self.assertEqual(blank.json()["price_update_status"], "queued")
+            auto_price.assert_awaited_once_with(blank.json()["id"])
+
+            explicit = self.client.post("/api/games", json={
+                "title": "Auto Price Explicit Value Test", "platform_id": platform["id"],
+                "item_type": "game", "current_value": 17.5, "is_wishlist": False,
+            })
+            wishlist = self.client.post("/api/games", json={
+                "title": "Auto Price Wishlist Test", "platform_id": platform["id"],
+                "item_type": "game", "is_wishlist": True,
+            })
+            self.assertEqual(explicit.json()["price_update_status"], "skipped")
+            self.assertEqual(wishlist.json()["price_update_status"], "skipped")
+            auto_price.assert_awaited_once()
+
+        for response in (skipped, blank, explicit, wishlist):
+            if response.status_code == 200:
+                self.client.delete(f"/api/games/{response.json()['id']}")
+        self.client.post("/api/settings/price-automation", json={"enabled": True})
+
+    def test_bulk_price_modes_use_configured_outcomes_and_idempotent_request_ids(self):
+        platform = self._platform_by_name("NES")
+        existing = self.client.post("/api/games", json={
+            "title": "Bulk Existing Value Test", "platform_id": platform["id"],
+            "item_type": "game", "current_value": 8.0,
+        }).json()["id"]
+        missing = self.client.post("/api/games", json={
+            "title": "Bulk Missing Value Test", "platform_id": platform["id"],
+            "item_type": "game",
+        }).json()["id"]
+        wishlist = self.client.post("/api/games", json={
+            "title": "Bulk Wishlist Test", "platform_id": platform["id"],
+            "item_type": "game", "is_wishlist": True,
+        }).json()["id"]
+
+        async def fake_price(game, *, eur_rate=None):
+            return {
+                "status": "priced", "provider": "pricecharting_api", "source": "pricecharting_api",
+                "price": 25.0, "history": [{
+                    "source": "pricecharting_api", "loose_price": 20.0,
+                    "complete_price": 25.0, "new_price": None, "eur_rate": 0.9,
+                    "pricecharting_id": "fixture",
+                }],
+            }
+
+        with patch("backend.price_tracker.fetch_automated_price", new=AsyncMock(side_effect=fake_price)) as fetch:
+            response = self.client.post("/api/prices/update-all", json={
+                "mode": "missing", "request_id": "api-smoke-missing-only-1",
+            })
+            self.assertEqual(response.status_code, 200)
+            job = response.json()
+            for _ in range(50):
+                if job["state"] != "running":
+                    break
+                time.sleep(0.02)
+                job = self.client.get(f"/api/jobs/{job['id']}").json()
+            self.assertEqual(job["state"], "done", job)
+            self.assertEqual(job["success"], 1)
+            self.assertEqual(job["pending"], 0)
+            self.assertEqual(fetch.await_count, 1)
+
+            repeated = self.client.post("/api/prices/update-all", json={
+                "mode": "missing", "request_id": "api-smoke-missing-only-1",
+            })
+            self.assertEqual(repeated.status_code, 200)
+            self.assertEqual(repeated.json()["id"], job["id"])
+            self.assertEqual(fetch.await_count, 1)
+
+            all_response = self.client.post("/api/prices/update-all", json={
+                "mode": "all", "request_id": "api-smoke-all-1",
+            })
+            self.assertEqual(all_response.status_code, 200)
+            all_job = all_response.json()
+            for _ in range(50):
+                if all_job["state"] != "running":
+                    break
+                time.sleep(0.02)
+                all_job = self.client.get(f"/api/jobs/{all_job['id']}").json()
+            self.assertEqual(all_job["state"], "done")
+            self.assertEqual(all_job["success"], 2)
+
+        with closing(sqlite3.connect(self._db_path())) as con:
+            values = dict(con.execute(
+                "SELECT id, current_value FROM games WHERE id IN (?, ?, ?)",
+                (existing, missing, wishlist),
+            ).fetchall())
+            history_counts = dict(con.execute(
+                "SELECT game_id, COUNT(*) FROM price_history WHERE game_id IN (?, ?, ?) GROUP BY game_id",
+                (existing, missing, wishlist),
+            ).fetchall())
+        self.assertEqual(values[existing], 25.0)
+        self.assertEqual(values[missing], 25.0)
+        self.assertIsNone(values[wishlist])
+        self.assertEqual(history_counts[existing], 1)
+        self.assertEqual(history_counts[missing], 2)
+        self.assertNotIn(wishlist, history_counts)
+
+        by_request = self.client.get("/api/prices/update-requests/api-smoke-all-1")
+        self.assertEqual(by_request.status_code, 200)
+        self.assertEqual(by_request.json()["id"], all_job["id"])
+        with closing(sqlite3.connect(self._db_path())) as con:
+            con.execute(
+                "DELETE FROM price_history WHERE game_id IN (?, ?, ?)",
+                (existing, missing, wishlist),
+            )
+            con.commit()
+        for game_id in (existing, missing, wishlist):
+            self.client.delete(f"/api/games/{game_id}")
 
     def test_ebay_shipping_toggle_is_saved_and_defaults_off(self):
         info = self.client.get("/api/settings/info")

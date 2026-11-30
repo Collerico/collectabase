@@ -6,7 +6,6 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import create_engine
 
-from backend.database import DEFAULT_PLATFORMS
 from backend.services.price.platforms import canonicalize_platform, get_known_platforms
 
 
@@ -20,6 +19,7 @@ def _load_atari_migration():
 
 class PlatformIdentityTests(unittest.TestCase):
     def test_atari_2600_is_a_default_platform(self):
+        from backend.database import DEFAULT_PLATFORMS
         self.assertIn(("Atari 2600", "Atari", "Console"), DEFAULT_PLATFORMS)
 
     def test_atari_vcs_names_resolve_to_the_canonical_2600_identity(self):
@@ -29,6 +29,7 @@ class PlatformIdentityTests(unittest.TestCase):
                 self.assertEqual(canonicalize_platform(alias), expected)
 
     def test_canonical_database_platforms_have_distinct_platform_identities(self):
+        from backend.database import DEFAULT_PLATFORMS
         identities = {
             canonicalize_platform(name).key: canonicalize_platform(name).label
             for name, _manufacturer, _kind in DEFAULT_PLATFORMS
