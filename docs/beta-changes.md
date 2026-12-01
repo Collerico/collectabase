@@ -41,7 +41,7 @@ The dependency refresh does not alter application models or require a new databa
 
 ## Verification recorded locally
 
-- Backend CI command: **135 tests passed on both Python 3.11.18 and 3.14.10**; Alembic upgraded fresh and Stable-head SQLite databases through the single head `c9d0e1f2a3b4`, preserving collection data and without the previous SQLAlchemy deprecation warnings.
+- Backend CI command: **136 tests passed on both Python 3.11.18 and 3.14.10**; Alembic upgraded fresh and Stable-head SQLite databases through the single head `c9d0e1f2a3b4`, preserving collection data and without the previous SQLAlchemy deprecation warnings.
 - Frontend: clean `npm ci`, Vite 8 production build, `vue-tsc --noEmit`, and **26 Node tests passed** on Node 26.14.0/npm 12.2.3.
 - `npm audit` and `pip-audit` reported zero vulnerabilities; `uv pip check` passed.
 - Migration/seed coverage: existing populated platform table, fresh default platform seed, and the application-version transition record without adding a DB migration.
@@ -51,6 +51,6 @@ The dependency refresh does not alter application models or require a new databa
 ## Beta release and UI notices
 
 - Application/package version is `1.1.0-beta.2`; the requested unprefixed SemVer tag is accepted by the container publishing workflow. Stable remains `v1.0.0`.
-- CI runs on the `beta` branch. A push of the prerelease tag triggers the GHCR image workflow; prerelease tags do not create a `latest` image alias.
+- CI runs on the `beta` branch. Each prerelease version tag triggers the GHCR publisher and moves the mutable `beta` alias; immutable tags such as `1.1.0-beta.2` remain available for pinning. `latest` is emitted only from the default/main branch, and prereleases do not move the stable `major.minor` alias.
 - The compact red BETA badge and hover warning appear only on My Collection. A dismissible rollback notice appears there once per browser for the active Beta version, using local storage.
 - The Compose file, data paths, and existing environment-variable names remain unchanged. Beta can advance the SQLite schema beyond what Stable understands. Before switching, create a full backup including the database and uploaded files. To roll back safely, stop Beta, restore the pre-Beta database and uploads to the same host paths before starting Stable. Do not use Beta’s Restore screen for rollback; it migrates restored backups forward to the Beta schema. Do not start Stable against a Beta-migrated database, and do not run Stable and Beta against the same database concurrently. Changes made after the backup must be exported separately.
