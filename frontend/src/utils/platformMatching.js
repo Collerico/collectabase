@@ -19,6 +19,8 @@ const aliases = new Map([
   ['xbox series x', 'xbox series x s'], ['xbox series s', 'xbox series x s'],
   ['xbox series x s', 'xbox series x s'], ['xbox one x', 'xbox one'], ['xbox one s', 'xbox one'],
   ['nintendo entertainment system', 'nes'], ['nintendo nes', 'nes'],
+  ['famicom', 'nes'], ['famicon', 'nes'], ['nintendo famicom', 'nes'],
+  ['family computer', 'nes'], ['nintendo family computer', 'nes'],
   ['super nintendo', 'snes'], ['super nintendo entertainment system', 'snes'],
   ['nintendo super nes', 'snes'], ['n64', 'nintendo 64'],
   ['nintendo gamecube', 'gamecube'], ['game boy advance', 'game boy advance'],
@@ -45,13 +47,9 @@ const canonicalName = value => {
   return aliases.get(normalized) || normalized
 }
 
-/**
- * Map provider platform labels only by exact normalized name or an explicit alias.
- * Multiple distinct matches are ambiguous and return null; an existing selection is
- * retained only when it is one of those matches.
- */
-export function resolvePlatformSelection(providerNames, platforms, currentPlatformId = null) {
-  if (!Array.isArray(platforms) || !Array.isArray(providerNames)) return null
+/** Return unique local platforms matching exact normalized names or explicit aliases. */
+export function resolvePlatformCandidates(providerNames, platforms) {
+  if (!Array.isArray(platforms) || !Array.isArray(providerNames)) return []
   const byName = new Map()
   for (const platform of platforms) {
     const key = normalize(platform?.name)
@@ -68,9 +66,26 @@ export function resolvePlatformSelection(providerNames, platforms, currentPlatfo
       matches.set(String(platform.id), platform)
     }
   }
-  if (matches.size === 1) return [...matches.values()][0].id
-  if (matches.size > 1 && currentPlatformId != null) {
-    const current = matches.get(String(currentPlatformId))
+  return [...matches.values()]
+}
+
+/** Explain when several local consoles match and none is already selected. */
+export function getPlatformSelectionNotice(candidates, selectedPlatformId = null) {
+  if (!Array.isArray(candidates) || candidates.length < 2) return ''
+  if (selectedPlatformId != null && candidates.some(
+    platform => String(platform.id) === String(selectedPlatformId),
+  )) return ''
+  const names = candidates.map(platform => String(platform?.name || '').trim()).filter(Boolean)
+  if (names.length < 2) return ''
+  return `This result is listed for ${names.join(', ')}. Choose the console for your copy below.`
+}
+
+/** Auto-select only a unique match, or preserve an existing matching selection. */
+export function resolvePlatformSelection(providerNames, platforms, currentPlatformId = null) {
+  const matches = resolvePlatformCandidates(providerNames, platforms)
+  if (matches.length === 1) return matches[0].id
+  if (matches.length > 1 && currentPlatformId != null) {
+    const current = matches.find(platform => String(platform.id) === String(currentPlatformId))
     if (current) return current.id
   }
   return null

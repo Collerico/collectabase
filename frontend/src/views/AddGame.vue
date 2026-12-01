@@ -65,10 +65,11 @@
           
           <div class="form-group">
             <label>Platform {{ game.item_type === 'game' ? '*' : '' }}</label>
-            <select v-model="game.platform_id" :required="game.item_type === 'game'">
+            <select v-model="game.platform_id" :required="game.item_type === 'game'" @change="clearPlatformSelectionNotice">
               <option value="">Select platform</option>
               <option v-for="p in platforms" :key="p.id" :value="p.id">{{ p.name }}</option>
             </select>
+            <p v-if="platformSelectionNotice" class="text-muted" role="status">{{ platformSelectionNotice }}</p>
           </div>
 
           <div class="form-group">
@@ -323,11 +324,16 @@ import { useRouter, useRoute } from 'vue-router'
 import { gamesApi, locationsApi, lookupApi, platformsApi } from '../api'
 import { useGameStore } from '../stores/useGameStore'
 import { notifyError, notifySuccess } from '../composables/useNotifications'
-import { resolvePlatformSelection } from '../utils/platformMatching.js'
+import {
+  getPlatformSelectionNotice,
+  resolvePlatformCandidates,
+  resolvePlatformSelection,
+} from '../utils/platformMatching.js'
 
 const router = useRouter()
 const route = useRoute()
 const platforms = ref([])
+const platformSelectionNotice = ref('')
 const locations = ref([])
 const saving = ref(false)
 const igdbSearch = ref('')
@@ -395,12 +401,23 @@ const selectedPlatformName = computed(() => {
   return match?.name || ''
 })
 
-function platformIdFromMetadata(result) {
-  if (!['igdb', 'rawg', 'gametdb'].includes(String(result?.source || '').toLowerCase())) return null
-  const candidates = Array.isArray(result?.platforms) && result.platforms.length
+function providerPlatformNames(result) {
+  if (!['igdb', 'rawg', 'gametdb'].includes(String(result?.source || '').toLowerCase())) return []
+  return Array.isArray(result?.platforms) && result.platforms.length
     ? result.platforms
     : [result?.platform]
-  return resolvePlatformSelection(candidates, platforms.value, game.value.platform_id)
+}
+
+function platformIdFromMetadata(result) {
+  return resolvePlatformSelection(providerPlatformNames(result), platforms.value, game.value.platform_id)
+}
+
+function platformCandidatesFromMetadata(result) {
+  return resolvePlatformCandidates(providerPlatformNames(result), platforms.value)
+}
+
+function clearPlatformSelectionNotice() {
+  platformSelectionNotice.value = ''
 }
 
 const rankedResults = computed(() => {
@@ -712,6 +729,11 @@ function fillFromIgdb(result) {
   if (game.value.cover_url && incomingCover && game.value.cover_url !== incomingCover)
     overwrites.push('Cover')
   const proposedPlatformId = platformIdFromMetadata(result)
+  const platformCandidates = platformCandidatesFromMetadata(result)
+  platformSelectionNotice.value = getPlatformSelectionNotice(
+    platformCandidates,
+    proposedPlatformId ?? game.value.platform_id,
+  )
   if (game.value.platform_id && proposedPlatformId != null
       && String(proposedPlatformId) !== String(game.value.platform_id)) {
     overwrites.push('Platform')
