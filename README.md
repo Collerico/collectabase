@@ -82,6 +82,14 @@ Open **http://localhost:8000** — done.
 
 Create a new Stack and paste the contents of `docker-compose.yml`, or point to this repository.
 
+### Unraid (Community Applications)
+
+Choose **Collectabase** for Stable (`ghcr.io/collerico/collectabase:latest`) or **Collectabase Beta** for the rolling Beta channel (`ghcr.io/collerico/collectabase:beta`). The `beta` image tag moves to each new prerelease; `latest` continues to follow Stable. Unraid's update check can then detect the changed image digest for the selected channel.
+
+To pin an exact release instead of following a channel, edit the container in **Advanced View** and set **Repository** to the full image tag, such as `ghcr.io/collerico/collectabase:1.1.0-beta.1` or `ghcr.io/collerico/collectabase:1.1.0-beta.2`. Versioned tags stay pinned while `beta` moves forward.
+
+Both templates use the same paths and environment settings. Run only one channel against a database at a time. Before switching to Beta, back up the database and uploads; Beta may migrate the database forward. To return to Stable, restore that pre-Beta backup before starting the Stable image. The tag itself does not send a notification; Unraid must check the registry for updates.
+
 ### Persistent Data
 
 | Volume | Purpose |
