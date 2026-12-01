@@ -1,4 +1,4 @@
-"""Regression guards for patched runtime dependencies (no test-only packages)."""
+"""Regression guards for patched runtime and test dependencies."""
 from importlib.metadata import version
 import unittest
 
@@ -22,6 +22,14 @@ class DependencySecurityTests(unittest.TestCase):
     def test_dotenv_includes_symlink_write_fix(self):
         self.assertGreaterEqual(
             tuple(map(int, version("python-dotenv").split("."))), (1, 2, 2)
+        )
+
+    def test_starlette_testclient_uses_httpx2_instead_of_deprecated_httpx(self):
+        import starlette.testclient as testclient
+
+        self.assertEqual(testclient.httpx.__name__, "httpx2")
+        self.assertGreaterEqual(
+            tuple(map(int, version("httpx2").split("."))), (2, 17, 0)
         )
 
 

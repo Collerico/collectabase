@@ -32,7 +32,8 @@ class TestDeploymentConfig(unittest.TestCase):
         entrypoint = (root / "entrypoint.sh").read_text(encoding="utf-8")
         main = (root / "backend" / "main.py").read_text(encoding="utf-8")
 
-        self.assertIn("FROM node:20-alpine", dockerfile)
+        self.assertIn("FROM node:26-alpine", dockerfile)
+        self.assertIn("FROM python:3.14-slim", dockerfile)
         self.assertIn("RUN npm ci", dockerfile)
         self.assertIn("mkdir -p /app/data /app/uploads /app/backups", dockerfile)
         self.assertIn("mkdir -p /app/data /app/uploads /app/backups", entrypoint)
@@ -127,6 +128,7 @@ class ApiSmokeTest(unittest.TestCase):
         test_engine = create_engine(
             os.environ["DATABASE_URL"], connect_args={"check_same_thread": False}
         )
+        cls.test_engine = test_engine
         SessionLocal.configure(bind=test_engine)
         database_session.engine = test_engine
 
@@ -149,6 +151,7 @@ class ApiSmokeTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.client.__exit__(None, None, None)
         cls.auto_price_patch.stop()
+        cls.test_engine.dispose()
 
     def _db_path(self) -> str:
         url = os.environ["DATABASE_URL"]
@@ -187,6 +190,14 @@ class ApiSmokeTest(unittest.TestCase):
             if platform["name"].strip().lower() == wanted:
                 return platform
         return platforms[0]
+
+    def test_startup_persists_the_current_application_version(self):
+        from backend.database import get_db
+        from backend.version import APP_VERSION
+
+        with get_db() as db:
+            row = db.execute("SELECT value FROM app_meta WHERE key = ?", ("app_version",)).fetchone()
+        self.assertEqual(row["value"], APP_VERSION)
 
     def test_core_routes(self):
         r = self.client.get("/")

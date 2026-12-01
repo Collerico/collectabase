@@ -93,10 +93,10 @@ class PriceChartingScrapeURLTests(unittest.TestCase):
         with patch.object(pricecharting.httpx, "AsyncClient", side_effect=lambda **kw: client_class(transport=transport, **kw)):
             result = asyncio.run(pricecharting._fetch_pricecharting_scrape("Mario", "NES"))
 
-        self.assertEqual(requested_urls, [
-            "https://www.pricecharting.com/search-products?q=Mario%20NES&type=prices",
-            "https://www.pricecharting.com/game/nes/mario?variant=pal&type=prices",
-        ])
+        search_request = httpx.URL(requested_urls[0])
+        self.assertEqual(search_request.path, "/search-products")
+        self.assertEqual(dict(search_request.params), {"q": "Mario NES", "type": "prices"})
+        self.assertEqual(requested_urls[1], "https://www.pricecharting.com/game/nes/mario?variant=pal&type=prices")
         self.assertEqual(result, {
             "pricecharting_id": "mario",
             "product_name": "Mario",
