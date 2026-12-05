@@ -1,5 +1,5 @@
 <template>
-  <div id="app" class="app-layout">
+  <div id="app" class="app-layout" :class="{ 'auth-shell': isAuthPage }">
     <NotificationStack />
 
     <!-- Desktop Sidebar -->
@@ -35,6 +35,14 @@
           <span v-if="collapsed" style="font-size: 1.25rem;">+</span>
           <span v-else>+ Add Item</span>
         </router-link>
+        <button
+          v-if="authState.require_login && authState.authenticated"
+          type="button"
+          class="btn btn-secondary logout-btn"
+          @click="logout"
+        >
+          Log out
+        </button>
       </div>
     </aside>
 
@@ -105,10 +113,20 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import NotificationStack from './components/NotificationStack.vue'
+import { authApi } from './api'
+import { authState, refreshAuth, resetAuthCache } from './utils/auth'
 
 const collapsed = ref(false)
+const route = useRoute()
+const router = useRouter()
+const isAuthPage = computed(() => Boolean(route.meta.public))
+
+onMounted(() => {
+  refreshAuth()
+})
 
 onMounted(() => {
   const saved = localStorage.getItem('collectabase_sidebar_collapsed')
@@ -121,9 +139,32 @@ function toggleSidebar() {
   collapsed.value = !collapsed.value
   localStorage.setItem('collectabase_sidebar_collapsed', String(collapsed.value))
 }
+
+async function logout() {
+  await authApi.logout()
+  resetAuthCache()
+  await refreshAuth(true)
+  router.replace('/login')
+}
 </script>
 
 <style scoped>
+.app-layout.auth-shell > aside,
+.app-layout.auth-shell > header,
+.app-layout.auth-shell > nav {
+  display: none;
+}
+
+.app-layout.auth-shell .main-content {
+  padding: 0;
+}
+
+.logout-btn {
+  width: 100%;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+
 /* ── Desktop Layout ── */
 .app-layout {
   display: flex;

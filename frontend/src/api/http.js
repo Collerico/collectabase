@@ -1,18 +1,5 @@
-const ADMIN_KEY_STORAGE = 'collectabase.admin_api_key'
-
-function readAdminApiKey() {
-  if (typeof window === 'undefined') return ''
-  try {
-    return String(window.localStorage.getItem(ADMIN_KEY_STORAGE) || '').trim()
-  } catch {
-    return ''
-  }
-}
-
 function withAdminHeaders(headers = {}) {
-  const key = readAdminApiKey()
-  if (!key) return { ...(headers || {}) }
-  return { ...(headers || {}), 'X-Admin-Key': key }
+  return { ...(headers || {}) }
 }
 
 async function parseJsonSafe(res) {
@@ -119,19 +106,4 @@ export async function apiPostDownload(url, body, fallbackFilename = 'download.bi
     URL.revokeObjectURL(objectUrl)
   }
   return { ok: true, status: res.status, data: { filename } }
-}
-
-export function getAdminApiKey() {
-  return readAdminApiKey()
-}
-
-export function setAdminApiKey(value) {
-  if (typeof window === 'undefined') return
-  try {
-    const cleaned = String(value || '').trim()
-    if (cleaned) window.localStorage.setItem(ADMIN_KEY_STORAGE, cleaned)
-    else window.localStorage.removeItem(ADMIN_KEY_STORAGE)
-  } catch {
-    // ignore storage errors
-  }
 }

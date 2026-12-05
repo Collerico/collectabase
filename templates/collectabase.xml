@@ -22,5 +22,5 @@
   <Config Name="Automatic backups" Target="/app/backups" Default="/mnt/user/appdata/collectabase/backups" Mode="rw" Description="Daily automatic backup archives." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/collectabase/backups</Config>
   <Config Name="Time zone" Target="TZ" Default="Europe/Rome" Mode="" Description="Container time zone." Type="Variable" Display="always" Required="true" Mask="false">Europe/Rome</Config>
   <Config Name="eBay marketplace" Target="EBAY_MARKETPLACE_ID" Default="EBAY_IT" Mode="" Description="Marketplace used for eBay price lookups." Type="Variable" Display="always" Required="false" Mask="false">EBAY_IT</Config>
-  <Config Name="Admin API key (optional)" Target="ADMIN_API_KEY" Default="" Mode="" Description="Optional key to protect write operations when exposing the instance beyond your LAN." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Require login (optional)" Target="COLLECTABASE_REQUIRE_LOGIN" Default="false" Mode="" Description="Set true to require a single-user login. The first start shows a setup page; no default credentials are created." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
 </Container>

@@ -17,6 +17,9 @@ import PriceBrowser from './views/PriceBrowser.vue'
 import MoreMenu from './views/MoreMenu.vue'
 import LotsView from './views/LotsView.vue'
 import CollectionCare from './views/CollectionCare.vue'
+import LoginView from './views/LoginView.vue'
+import SetupView from './views/SetupView.vue'
+import { refreshAuth } from './utils/auth'
 
 const routes = [
   { path: '/', component: GamesList },
@@ -31,6 +34,8 @@ const routes = [
   { path: '/lots', component: LotsView },
   { path: '/care', component: CollectionCare },
   { path: '/more', component: MoreMenu },
+  { path: '/login', component: LoginView, meta: { public: true } },
+  { path: '/setup', component: SetupView, meta: { public: true } },
 ]
 
 const router = createRouter({
@@ -42,6 +47,15 @@ const router = createRouter({
 })
 
 applyUiPrefs(loadUiPrefs())
+
+router.beforeEach(async (to) => {
+  if (to.meta.public) return true
+  const status = await refreshAuth()
+  if (!status.require_login || status.authenticated) return true
+  return status.initialized
+    ? { path: '/login', query: { next: to.fullPath } }
+    : { path: '/setup' }
+})
 
 const pinia = createPinia()
 const app = createApp(App)

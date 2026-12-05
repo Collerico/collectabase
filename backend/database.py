@@ -1,3 +1,4 @@
+import logging
 import os
 from contextlib import contextmanager
 from pathlib import Path
@@ -8,6 +9,9 @@ from sqlalchemy.exc import OperationalError
 
 # Import the new SQLAlchemy session manager
 from .db.session import SessionLocal
+from .version import APP_VERSION
+
+logger = logging.getLogger(__name__)
 
 _INIT_LOCK = Lock()
 _INIT_DONE = False
@@ -100,13 +104,14 @@ class LegacyDBWrapper:
     """
     def __init__(self, session):
         self.session = session
-        self.conn = session.connection()
 
     def execute(self, statement: str, parameters=None):
         if parameters is None:
             parameters = ()
-        # exec_driver_sql passes raw SQL containing "?" directly to sqlite3
-        result = self.conn.exec_driver_sql(statement, parameters)
+        # exec_driver_sql passes raw SQL containing "?" directly to sqlite3.
+        # Resolve the connection per call: commit() returns it to the pool and
+        # a cached reference would be closed for follow-up statements.
+        result = self.session.connection().exec_driver_sql(statement, parameters)
         return CursorWrapper(result)
 
     def commit(self):
@@ -172,6 +177,38 @@ def set_app_meta(key: str, value: str):
         )
         db.commit()
 
+def record_app_version_transition(db, current_version: str = APP_VERSION) -> Optional[str]:
+    """Persist the current release version and return the version it replaced, if any."""
+    row = db.execute("SELECT value FROM app_meta WHERE key = ?", ("app_version",)).fetchone()
+    previous_version = row[0] if row else None
+    if previous_version == current_version:
+        return None
+
+    if previous_version:
+        db.execute(
+            """
+            INSERT INTO app_meta (key, value, updated_at)
+            VALUES (?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP
+            """,
+            ("previous_app_version", previous_version),
+        )
+    db.execute(
+        """
+        INSERT INTO app_meta (key, value, updated_at)
+        VALUES (?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP
+        """,
+        ("app_version", current_version),
+    )
+    db.commit()
+    logger.info(
+        "Collectabase app version transition: %s -> %s",
+        previous_version or "unrecorded",
+        current_version,
+    )
+    return previous_version
+
 def init_db():
     global _INIT_DONE
     if _INIT_DONE:
@@ -205,4 +242,6 @@ def init_db():
                         (name, manufacturer, platform_type),
                     )
                 db.commit()
+        with get_db() as db:
+            record_app_version_transition(db)
         _INIT_DONE = True

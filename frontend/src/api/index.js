@@ -35,7 +35,16 @@ export const lookupApi = {
 export const importApi = {
   csv: (formData) => apiPostForm('/api/import/csv', formData),
   clz: (formData) => apiPostForm('/api/import/clz', formData),
+  sampleCsv: () => apiDownload('/api/import/csv/sample', 'collectabase_import_sample.csv'),
   exportCsv: () => apiDownload('/api/export/csv', 'collectabase_export.csv')
+}
+
+export const authApi = {
+  status: () => apiGet('/api/auth/status'),
+  setup: (payload) => apiPost('/api/auth/setup', payload),
+  login: (payload) => apiPost('/api/auth/login', payload),
+  logout: () => apiPost('/api/auth/logout', {}),
+  changePassword: (payload) => apiPost('/api/auth/password', payload)
 }
 
 export const statsApi = {

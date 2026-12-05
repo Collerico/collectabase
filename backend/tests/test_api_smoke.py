@@ -32,7 +32,8 @@ class TestDeploymentConfig(unittest.TestCase):
         entrypoint = (root / "entrypoint.sh").read_text(encoding="utf-8")
         main = (root / "backend" / "main.py").read_text(encoding="utf-8")
 
-        self.assertIn("FROM node:20-alpine", dockerfile)
+        self.assertIn("FROM node:26-alpine", dockerfile)
+        self.assertIn("FROM python:3.14-slim", dockerfile)
         self.assertIn("RUN npm ci", dockerfile)
         self.assertIn("mkdir -p /app/data /app/uploads /app/backups", dockerfile)
         self.assertIn("mkdir -p /app/data /app/uploads /app/backups", entrypoint)
@@ -127,6 +128,7 @@ class ApiSmokeTest(unittest.TestCase):
         test_engine = create_engine(
             os.environ["DATABASE_URL"], connect_args={"check_same_thread": False}
         )
+        cls.test_engine = test_engine
         SessionLocal.configure(bind=test_engine)
         database_session.engine = test_engine
 
@@ -149,6 +151,7 @@ class ApiSmokeTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.client.__exit__(None, None, None)
         cls.auto_price_patch.stop()
+        cls.test_engine.dispose()
 
     def _db_path(self) -> str:
         url = os.environ["DATABASE_URL"]
@@ -187,6 +190,14 @@ class ApiSmokeTest(unittest.TestCase):
             if platform["name"].strip().lower() == wanted:
                 return platform
         return platforms[0]
+
+    def test_startup_persists_the_current_application_version(self):
+        from backend.database import get_db
+        from backend.version import APP_VERSION
+
+        with get_db() as db:
+            row = db.execute("SELECT value FROM app_meta WHERE key = ?", ("app_version",)).fetchone()
+        self.assertEqual(row["value"], APP_VERSION)
 
     def test_core_routes(self):
         r = self.client.get("/")
@@ -370,26 +381,79 @@ class ApiSmokeTest(unittest.TestCase):
         for game_id in (existing, missing, wishlist):
             self.client.delete(f"/api/games/{game_id}")
 
-    def test_bulk_price_start_and_cancel_require_admin_key_when_configured(self):
-        from backend.price_update_jobs import create_or_get_job
+    def test_admin_endpoints_require_login_when_enabled(self):
         import os
 
-        with patch.dict(os.environ, {"ADMIN_API_KEY": "local-test-key"}):
+        with patch.dict(os.environ, {"COLLECTABASE_REQUIRE_LOGIN": "true"}):
             denied = self.client.post("/api/prices/update-all", json={
-                "mode": "all", "request_id": "admin-required-start",
+                "mode": "all", "request_id": "login-required-start",
             })
             self.assertEqual(denied.status_code, 401)
-            job, created, _token = create_or_get_job(
-                "admin-required-cancel", "all", [{"id": 1, "title": "fixture"}]
+            self.assertEqual(denied.json()["detail"]["code"], "unauthorized")
+
+    def test_login_setup_and_logout_flow_when_enabled(self):
+        import os
+        from backend.services import auth
+
+        with patch.dict(os.environ, {"COLLECTABASE_REQUIRE_LOGIN": "true"}):
+            status = self.client.get("/api/auth/status").json()
+            self.assertTrue(status["require_login"])
+            if not status["initialized"]:
+                created = self.client.post(
+                    "/api/auth/setup",
+                    json={"username": "tester", "password": "correct horse battery"},
+                )
+                self.assertEqual(created.status_code, 200)
+
+            self.assertFalse(self.client.get("/api/auth/status").json()["authenticated"])
+            denied = self.client.get("/api/games")
+            self.assertEqual(denied.status_code, 401)
+
+            bad = self.client.post(
+                "/api/auth/login", json={"username": "tester", "password": "wrong password"}
             )
-            self.assertTrue(created)
-            denied_cancel = self.client.post(f"/api/jobs/{job['id']}/cancel")
-            self.assertEqual(denied_cancel.status_code, 401)
-            allowed_cancel = self.client.post(
-                f"/api/jobs/{job['id']}/cancel", headers={"X-Admin-Key": "local-test-key"}
+            self.assertEqual(bad.status_code, 401)
+            auth.reset_attempts()
+
+            good = self.client.post(
+                "/api/auth/login",
+                json={"username": "tester", "password": "correct horse battery"},
             )
-            self.assertEqual(allowed_cancel.status_code, 200)
-            self.assertEqual(allowed_cancel.json()["state"], "cancelled")
+            self.assertEqual(good.status_code, 200)
+            self.assertTrue(self.client.get("/api/auth/status").json()["authenticated"])
+            self.assertEqual(self.client.get("/api/games").status_code, 200)
+
+            self.assertEqual(self.client.post("/api/auth/logout").status_code, 200)
+            self.assertFalse(self.client.get("/api/auth/status").json()["authenticated"])
+            self.assertEqual(self.client.get("/api/games").status_code, 401)
+
+    def test_login_rate_limit_after_repeated_failures(self):
+        import os
+        from backend.services import auth
+
+        auth.reset_attempts()
+        try:
+            with patch.dict(os.environ, {"COLLECTABASE_REQUIRE_LOGIN": "true"}):
+                status = self.client.get("/api/auth/status").json()
+                if not status["initialized"]:
+                    self.client.post(
+                        "/api/auth/setup",
+                        json={"username": "tester", "password": "correct horse battery"},
+                    )
+                    self.client.post("/api/auth/logout")
+                codes = []
+                for _ in range(auth.MAX_ATTEMPTS):
+                    res = self.client.post(
+                        "/api/auth/login", json={"username": "tester", "password": "nope"}
+                    )
+                    codes.append(res.status_code)
+                self.assertIn(401, codes)
+                limited = self.client.post(
+                    "/api/auth/login", json={"username": "tester", "password": "nope"}
+                )
+                self.assertEqual(limited.status_code, 429)
+        finally:
+            auth.reset_attempts()
 
     def test_ebay_shipping_toggle_is_saved_and_defaults_off(self):
         info = self.client.get("/api/settings/info")
@@ -428,10 +492,106 @@ class ApiSmokeTest(unittest.TestCase):
         cleanup = self.client.delete(f"/api/games/{game_id}")
         self.assertEqual(cleanup.status_code, 200)
 
+    def test_region_condition_and_completeness_distinguish_physical_copies(self):
+        platforms = self.client.get("/api/platforms").json()
+        base = {
+            "title": "Region Attribute Test",
+            "platform_id": platforms[0]["id"],
+            "item_type": "game",
+            "is_wishlist": False,
+        }
+        identical = {
+            **base,
+            "region": "PAL",
+            "condition": "Mint",
+            "completeness": "CIB (Complete In Box)",
+        }
+        created = []
+        try:
+            first = self.client.post("/api/games", json=identical)
+            self.assertEqual(first.status_code, 200)
+            created.append(first.json()["id"])
+
+            for attribute, value in (
+                ("region", "JP"),
+                ("condition", "Good"),
+                ("completeness", "Loose"),
+            ):
+                with self.subTest(attribute=attribute):
+                    response = self.client.post("/api/games", json={**identical, attribute: value})
+                    self.assertEqual(response.status_code, 200)
+                    created.append(response.json()["id"])
+
+            duplicate = self.client.post("/api/games", json=identical)
+            self.assertEqual(duplicate.status_code, 409)
+        finally:
+            for game_id in created:
+                self.client.delete(f"/api/games/{game_id}")
+
+    def test_blank_and_missing_optional_attributes_still_count_as_duplicates(self):
+        platforms = self.client.get("/api/platforms").json()
+        base = {
+            "platform_id": platforms[0]["id"],
+            "item_type": "game",
+            "is_wishlist": False,
+        }
+        blanks = {"region": "", "condition": "", "completeness": ""}
+        created = []
+        try:
+            explicit = self.client.post(
+                "/api/games",
+                json={**base, "title": "Blank Attribute Explicit", **blanks},
+            )
+            self.assertEqual(explicit.status_code, 200)
+            created.append(explicit.json()["id"])
+            missing = self.client.post(
+                "/api/games",
+                json={**base, "title": "Blank Attribute Explicit"},
+            )
+            self.assertEqual(missing.status_code, 409)
+
+            omitted = self.client.post(
+                "/api/games",
+                json={**base, "title": "Blank Attribute Omitted"},
+            )
+            self.assertEqual(omitted.status_code, 200)
+            created.append(omitted.json()["id"])
+            blank_second = self.client.post(
+                "/api/games",
+                json={**base, "title": "Blank Attribute Omitted", **blanks},
+            )
+            self.assertEqual(blank_second.status_code, 409)
+        finally:
+            for game_id in created:
+                self.client.delete(f"/api/games/{game_id}")
+
     def test_400_for_invalid_cover_upload(self):
         files = {"file": ("bad.txt", b"not-an-image", "text/plain")}
         r = self.client.post("/api/upload/cover", files=files)
         self.assertEqual(r.status_code, 400)
+
+    def test_sample_csv_download_round_trips_through_import(self):
+        sample = self.client.get("/api/import/csv/sample")
+        self.assertEqual(sample.status_code, 200)
+        self.assertTrue(sample.content.startswith(b"\xef\xbb\xbf"), "sample must start with a UTF-8 BOM")
+        text = sample.content.decode("utf-8-sig")
+        self.assertEqual(text.splitlines()[0].split(",")[:2], ["Title", "Platform"])
+        self.assertIn("ゼルダの伝説", text)
+
+        imported = self.client.post(
+            "/api/import/csv",
+            files={"file": ("collectabase_import_sample.csv", sample.content, "text/csv")},
+        )
+        self.assertEqual(imported.status_code, 200)
+        self.assertEqual(imported.json()["imported"], 3)
+        self.assertIsNone(imported.json()["errors"])
+
+        titles = {"ゼルダの伝説 時のオカリナ", "Gran Turismo", "Super Mario Bros. 3"}
+        for game in self.client.get("/api/games").json():
+            if game.get("title") in titles:
+                self.client.delete(f"/api/games/{game['id']}")
+        remaining = {g.get("title") for g in self.client.get("/api/games").json()}
+        self.assertFalse(titles & remaining)
 
     def test_games_filters(self):
         platforms = self.client.get("/api/platforms").json()
@@ -940,7 +1100,7 @@ class ApiSmokeTest(unittest.TestCase):
         self.assertEqual(self.client.get(f"/api/games/{partial_game_id}").json()["current_value"], 55.0)
 
 
-    def test_ebay_condition_snapshot_requires_admin_key_when_configured(self):
+    def test_price_history_requires_login_when_enabled(self):
         platform = self._platform_by_name("PlayStation")
         created = self.client.post("/api/games", json={
             "title": "eBay tier authorization smoke test",
@@ -950,16 +1110,9 @@ class ApiSmokeTest(unittest.TestCase):
         game_id = created.json()["id"]
         payload = {"complete_price": 25.0}
 
-        with patch.dict(os.environ, {"ADMIN_API_KEY": "test-admin-key"}):
+        with patch.dict(os.environ, {"COLLECTABASE_REQUIRE_LOGIN": "true"}):
             unauthorized = self.client.post(f"/api/games/{game_id}/price-history", json=payload)
-            authorized = self.client.post(
-                f"/api/games/{game_id}/price-history",
-                json=payload,
-                headers={"X-Admin-Key": "test-admin-key"},
-            )
-
         self.assertEqual(unauthorized.status_code, 401)
-        self.assertEqual(authorized.status_code, 200)
         self.assertEqual(self.client.delete(f"/api/games/{game_id}").status_code, 200)
 
 

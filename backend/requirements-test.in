@@ -1,0 +1,4 @@
+# Test-only dependencies. Runtime packages are inherited from requirements.in.
+-r requirements.in
+# Starlette's TestClient deprecates its httpx adapter in favor of httpx2.
+httpx2==2.17.0
