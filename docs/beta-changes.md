@@ -1,12 +1,12 @@
 # Beta changes compared with `main`
 
-This branch prepares the next Beta pre-release, `1.1.0-beta.2`. The moving branch is for ongoing tests; each tag pins one immutable snapshot.
+This branch prepares the next Beta pre-release, `1.1.0-beta.3`. The moving branch is for ongoing tests; each tag pins one immutable snapshot.
 
 - Target branch: `beta`
-- Local preparation branch: `chore/dependency-refresh`
-- Next prerelease tag: `1.1.0-beta.2` (unprefixed)
-- Base: `origin/beta` at `04a0b649` (tag `1.1.0-beta.1`), based on refreshed `origin/main` at `dcbabf82`
-- Worktree: `/home/hermes/projects/collectabase-beta`
+- Local preparation branch: `fix/famicom-platform-selection`
+- Next prerelease tag: `1.1.0-beta.3` (unprefixed)
+- Base: `origin/beta` at `62fc206` (tag `1.1.0-beta.2`), from the shared code base at `origin/main` `dcbabf82`; `origin/main` has since advanced to `d99c5e0` with the Unraid template change only
+- Worktree: `/home/hermes/projects/collectabase-platform-autofill`
 
 ## Console catalog and metadata matching
 
@@ -39,10 +39,16 @@ This branch prepares the next Beta pre-release, `1.1.0-beta.2`. The moving branc
 
 The dependency refresh does not alter application models or require a new database migration. The existing startup path applies any pending Alembic revisions automatically before serving requests. Alembic's `alembic_version` table remains the source of truth for schema state; the application version is recorded in the existing `app_meta` table after a successful startup migration. This adds no schema revision. The first release that records an application version cannot infer the previous version for Beta 1.1.0-beta.1 installs, because that release did not store it; subsequent starts record the previous and current version and log the transition.
 
+## Beta 3 platform metadata fixes
+
+- Famicom, Famicon, Family Computer, and Nintendo Family Computer metadata now resolve to NES; Super Famicom and Super Famicon resolve to SNES in both the frontend matcher and the backend price canonicalizer.
+- When a metadata result matches several local consoles (for example SNES and NES), the console field stays unset and lists the candidate consoles instead of choosing arbitrarily.
+- Regression tests lock in exact platform matching, so PlayStation 4 metadata cannot resolve to the original PlayStation.
+
 ## Verification recorded locally
 
-- Backend CI command: **136 tests passed on both Python 3.11.18 and 3.14.10**; Alembic upgraded fresh and Stable-head SQLite databases through the single head `c9d0e1f2a3b4`, preserving collection data and without the previous SQLAlchemy deprecation warnings.
-- Frontend: clean `npm ci`, Vite 8 production build, `vue-tsc --noEmit`, and **26 Node tests passed** on Node 26.14.0/npm 12.2.3.
+- Backend CI command: **138 tests passed on both Python 3.11.18 and 3.14.10**; Alembic upgraded fresh and Stable-head SQLite databases through the single head `c9d0e1f2a3b4`, preserving collection data and without the previous SQLAlchemy deprecation warnings.
+- Frontend: clean `npm ci`, Vite 8 production build, `vue-tsc --noEmit`, and **29 Node tests passed** on Node 26.14.0/npm 12.2.3.
 - `npm audit` and `pip-audit` reported zero vulnerabilities; `uv pip check` passed.
 - Migration/seed coverage: existing populated platform table, fresh default platform seed, and the application-version transition record without adding a DB migration.
 - Provider integrations were exercised with mocks/fixtures; no live price lookup was run.
@@ -50,7 +56,7 @@ The dependency refresh does not alter application models or require a new databa
 
 ## Beta release and UI notices
 
-- Application/package version is `1.1.0-beta.2`; the requested unprefixed SemVer tag is accepted by the container publishing workflow. Stable remains `v1.0.0`.
-- CI runs on the `beta` branch. Each prerelease version tag triggers the GHCR publisher and moves the mutable `beta` alias; immutable tags such as `1.1.0-beta.2` remain available for pinning. `latest` is emitted only from the default/main branch, and prereleases do not move the stable `major.minor` alias.
+- Application/package version is `1.1.0-beta.3`; the requested unprefixed SemVer tag is accepted by the container publishing workflow. Stable remains `v1.0.0`.
+- CI runs on the `beta` branch. Each prerelease version tag triggers the GHCR publisher and moves the mutable `beta` alias; immutable tags such as `1.1.0-beta.3` remain available for pinning. `latest` is emitted only from the default/main branch, and prereleases do not move the stable `major.minor` alias.
 - The compact red BETA badge and hover warning appear only on My Collection. A dismissible rollback notice appears there once per browser for the active Beta version, using local storage.
 - The Compose file, data paths, and existing environment-variable names remain unchanged. Beta can advance the SQLite schema beyond what Stable understands. Before switching, create a full backup including the database and uploaded files. To roll back safely, stop Beta, restore the pre-Beta database and uploads to the same host paths before starting Stable. Do not use Beta’s Restore screen for rollback; it migrates restored backups forward to the Beta schema. Do not start Stable against a Beta-migrated database, and do not run Stable and Beta against the same database concurrently. Changes made after the backup must be exported separately.
