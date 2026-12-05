@@ -8,6 +8,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 
 from ...database import get_db
+from ...services.duplicates import find_duplicate_game
 
 logger = logging.getLogger(__name__)
 
@@ -139,11 +140,20 @@ async def import_csv(file: UploadFile = File(...)):
                     else:
                         item_type = "game"
 
-                dup = db.execute(
-                    "SELECT id FROM games WHERE LOWER(title) = LOWER(?) AND platform_id = ?",
-                    (title_val, platform_id),
-                ).fetchone()
-                if dup:
+                barcode_val = row.get("Barcode", row.get("barcode")) or None
+                region_val = row.get("Region", row.get("region")) or None
+                condition_val = row.get("Condition", row.get("condition")) or None
+                completeness_val = row.get("Completeness", row.get("completeness")) or None
+
+                if find_duplicate_game(
+                    db,
+                    title=title_val,
+                    platform_id=platform_id,
+                    item_type=item_type,
+                    region=region_val,
+                    condition=condition_val,
+                    completeness=completeness_val,
+                ):
                     skipped_duplicates += 1
                     continue
 
@@ -159,10 +169,10 @@ async def import_csv(file: UploadFile = File(...)):
                         title_val,
                         platform_id,
                         item_type,
-                        row.get("Barcode", row.get("barcode")) or None,
-                        row.get("Region", row.get("region")) or None,
-                        row.get("Condition", row.get("condition")) or None,
-                        row.get("Completeness", row.get("completeness")) or None,
+                        barcode_val,
+                        region_val,
+                        condition_val,
+                        completeness_val,
                         row.get("Location", row.get("location")) or None,
                         safe_float(row.get("Purchase Price", row.get("purchase_price"))),
                         safe_float(row.get("Value", row.get("current_value"))),

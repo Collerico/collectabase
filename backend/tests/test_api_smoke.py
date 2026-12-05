@@ -439,6 +439,79 @@ class ApiSmokeTest(unittest.TestCase):
         cleanup = self.client.delete(f"/api/games/{game_id}")
         self.assertEqual(cleanup.status_code, 200)
 
+    def test_region_condition_and_completeness_distinguish_physical_copies(self):
+        platforms = self.client.get("/api/platforms").json()
+        base = {
+            "title": "Region Attribute Test",
+            "platform_id": platforms[0]["id"],
+            "item_type": "game",
+            "is_wishlist": False,
+        }
+        identical = {
+            **base,
+            "region": "PAL",
+            "condition": "Mint",
+            "completeness": "CIB (Complete In Box)",
+        }
+        created = []
+        try:
+            first = self.client.post("/api/games", json=identical)
+            self.assertEqual(first.status_code, 200)
+            created.append(first.json()["id"])
+
+            for attribute, value in (
+                ("region", "JP"),
+                ("condition", "Good"),
+                ("completeness", "Loose"),
+            ):
+                with self.subTest(attribute=attribute):
+                    response = self.client.post("/api/games", json={**identical, attribute: value})
+                    self.assertEqual(response.status_code, 200)
+                    created.append(response.json()["id"])
+
+            duplicate = self.client.post("/api/games", json=identical)
+            self.assertEqual(duplicate.status_code, 409)
+        finally:
+            for game_id in created:
+                self.client.delete(f"/api/games/{game_id}")
+
+    def test_blank_and_missing_optional_attributes_still_count_as_duplicates(self):
+        platforms = self.client.get("/api/platforms").json()
+        base = {
+            "platform_id": platforms[0]["id"],
+            "item_type": "game",
+            "is_wishlist": False,
+        }
+        blanks = {"region": "", "condition": "", "completeness": ""}
+        created = []
+        try:
+            explicit = self.client.post(
+                "/api/games",
+                json={**base, "title": "Blank Attribute Explicit", **blanks},
+            )
+            self.assertEqual(explicit.status_code, 200)
+            created.append(explicit.json()["id"])
+            missing = self.client.post(
+                "/api/games",
+                json={**base, "title": "Blank Attribute Explicit"},
+            )
+            self.assertEqual(missing.status_code, 409)
+
+            omitted = self.client.post(
+                "/api/games",
+                json={**base, "title": "Blank Attribute Omitted"},
+            )
+            self.assertEqual(omitted.status_code, 200)
+            created.append(omitted.json()["id"])
+            blank_second = self.client.post(
+                "/api/games",
+                json={**base, "title": "Blank Attribute Omitted", **blanks},
+            )
+            self.assertEqual(blank_second.status_code, 409)
+        finally:
+            for game_id in created:
+                self.client.delete(f"/api/games/{game_id}")
+
     def test_400_for_invalid_cover_upload(self):
         files = {"file": ("bad.txt", b"not-an-image", "text/plain")}
         r = self.client.post("/api/upload/cover", files=files)

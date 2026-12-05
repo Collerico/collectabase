@@ -9,6 +9,7 @@ from ..errors import conflict, not_found
 from ..schemas import GameCreate, GameUpdate, PlatformCreate
 from ...database import dict_from_row, get_app_meta, get_db
 from ...services.lookup_service import cache_remote_cover
+from ...services.duplicates import find_duplicate_game
 from ...price_automation import run_auto_price_on_add
 
 router = APIRouter()
@@ -102,12 +103,17 @@ async def list_games(
 async def create_game(game: GameCreate, background_tasks: BackgroundTasks, force: bool = False):
     if not force:
         with get_db() as db:
-            existing = db.execute(
-                "SELECT id FROM games WHERE LOWER(title) = LOWER(?) AND platform_id = ?",
-                (game.title, game.platform_id),
-            ).fetchone()
-            if existing:
-                raise conflict("Game already exists", {"existing_id": existing[0]})
+            existing_id = find_duplicate_game(
+                db,
+                title=game.title,
+                platform_id=game.platform_id,
+                item_type=game.item_type,
+                region=game.region,
+                condition=game.condition,
+                completeness=game.completeness,
+            )
+            if existing_id:
+                raise conflict("Game already exists", {"existing_id": existing_id})
 
     # Cache remote cover image locally before saving
     cover_url = await cache_remote_cover(game.cover_url)

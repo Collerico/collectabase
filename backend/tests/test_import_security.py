@@ -147,6 +147,16 @@ class ImportSecurityTests(unittest.TestCase):
             "imported": 1, "skipped_duplicates": 0, "errors": None,
         })
 
+    def test_csv_duplicate_detection_keeps_region_variants_apart(self):
+        client = self.client_for("api/routes/import_export.py", "backend.api.routes._import_security_test")
+        response = client.post("/api/import/csv", files={
+            "file": ("items.csv", "Title,Platform,Region\nGran Turismo,Known,JP\nGran Turismo,Known,PAL\n", "text/csv")
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            "imported": 2, "skipped_duplicates": 0, "errors": None,
+        })
+
 
 if __name__ == "__main__":
     unittest.main()
