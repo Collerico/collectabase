@@ -113,6 +113,23 @@ To restore a collection, upload the ZIP in Settings, inspect its contents, then 
 
 Automatic backups run daily at 02:15 by default and are stored under the configured `COLLECTABASE_BACKUP_DIR` (`./backups` locally). They include collection data, the local Price Browser catalog, and uploaded images, but never provider credentials. Older installations without a backup directory configured continue to use `data/backups/`. Configure retention or disable the schedule in **Settings > Maintenance Jobs**. Manual full backups remain the option for a portable backup with optional encrypted provider credentials.
 
+## 📥 CSV Import
+
+Open the **Import** page and upload a UTF-8 CSV file (a leading BOM is accepted, so Excel exports work directly). UTF-8 covers Japanese, Chinese, Korean, Cyrillic, and accented Latin titles; separators must be commas and fields containing commas, quotes, or line breaks must be wrapped in double quotes.
+
+| Column | Required | Notes |
+|--------|----------|-------|
+| `Title` | yes | Original title, any language |
+| `Platform` | yes | Existing platform name; unknown names are created automatically |
+| `Type` | no | `game`, `console`, `controller`, `accessory`, `figure`, ... (defaults to `game` or is inferred) |
+| `Region` | no | e.g. `PAL`, `NTSC`, `JP`, `US`; part of the duplicate identity |
+| `Condition` | no | e.g. `Mint`, `Good`, `Fair`; part of the duplicate identity |
+| `Completeness` | no | e.g. `Loose`, `CIB (Complete In Box)`; part of the duplicate identity |
+| `Barcode`, `Purchase Price`, `Value`, `Location`, `Notes` | no | Prices accept `12.50` or `12,50` |
+| `Wishlist` | no | `yes`, `true` or `1` marks the row as a wishlist entry |
+
+Headers are matched case-insensitively. Two rows are treated as the same physical copy only when title, platform, type, region, condition, and completeness all match; the importer reports those as `skipped_duplicates`. The **Download sample CSV** button (or `GET /api/import/csv/sample`) returns a ready-to-edit example with a Japanese title, a PAL row, and empty optional fields.
+
 ---
 
 ## 🔑 Configuration

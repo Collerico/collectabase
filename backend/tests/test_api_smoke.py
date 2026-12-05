@@ -517,6 +517,29 @@ class ApiSmokeTest(unittest.TestCase):
         r = self.client.post("/api/upload/cover", files=files)
         self.assertEqual(r.status_code, 400)
 
+    def test_sample_csv_download_round_trips_through_import(self):
+        sample = self.client.get("/api/import/csv/sample")
+        self.assertEqual(sample.status_code, 200)
+        self.assertTrue(sample.content.startswith(b"\xef\xbb\xbf"), "sample must start with a UTF-8 BOM")
+        text = sample.content.decode("utf-8-sig")
+        self.assertEqual(text.splitlines()[0].split(",")[:2], ["Title", "Platform"])
+        self.assertIn("ゼルダの伝説", text)
+
+        imported = self.client.post(
+            "/api/import/csv",
+            files={"file": ("collectabase_import_sample.csv", sample.content, "text/csv")},
+        )
+        self.assertEqual(imported.status_code, 200)
+        self.assertEqual(imported.json()["imported"], 3)
+        self.assertIsNone(imported.json()["errors"])
+
+        titles = {"ゼルダの伝説 時のオカリナ", "Gran Turismo", "Super Mario Bros. 3"}
+        for game in self.client.get("/api/games").json():
+            if game.get("title") in titles:
+                self.client.delete(f"/api/games/{game['id']}")
+        remaining = {g.get("title") for g in self.client.get("/api/games").json()}
+        self.assertFalse(titles & remaining)
+
     def test_games_filters(self):
         platforms = self.client.get("/api/platforms").json()
         platform_id = platforms[0]["id"]

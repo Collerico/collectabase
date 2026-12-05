@@ -52,13 +52,15 @@ async def upload_cover(file: UploadFile = File(...)):
 
 @router.post("/api/import/csv")
 async def import_csv(file: UploadFile = File(...)):
-    if not file.filename.endswith(".csv"):
+    if not (file.filename or "").lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail={"code": "bad_request", "message": "File must be a CSV"})
 
     content = await file.read()
     try:
-        decoded = content.decode("utf-8")
+        # utf-8-sig accepts plain UTF-8 and strips the BOM Excel adds on export.
+        decoded = content.decode("utf-8-sig")
     except UnicodeDecodeError:
+        # Legacy Excel exports in Western locales may not be UTF-8.
         decoded = content.decode("latin-1")
     reader = csv.DictReader(io.StringIO(decoded))
 
@@ -76,7 +78,12 @@ async def import_csv(file: UploadFile = File(...)):
     with get_db() as db:
         for row_num, row in enumerate(reader, start=2):
             try:
-                platform_name = row.get("Platform", row.get("platform", "")).strip()
+                record = {
+                    str(key).strip().lower(): value
+                    for key, value in row.items()
+                    if key is not None
+                }
+                platform_name = str(record.get("platform", "") or "").strip()
                 if not platform_name:
                     errors.append(f"Row {row_num}: Missing platform name")
                     continue
@@ -116,11 +123,11 @@ async def import_csv(file: UploadFile = File(...)):
                     )
                     platform_id = cursor.lastrowid
 
-                title_val = row.get("Title", row.get("title", "")).strip()
+                title_val = str(record.get("title", "") or "").strip()
                 if not title_val:
                     errors.append(f"Row {row_num}: Missing title")
                     continue
-                item_type = row.get("Type", row.get("item_type", "")).lower().strip()
+                item_type = str(record.get("type", record.get("item_type", "")) or "").lower().strip()
                 if not item_type:
                     title_lower = title_val.lower()
                     if any(
@@ -140,10 +147,10 @@ async def import_csv(file: UploadFile = File(...)):
                     else:
                         item_type = "game"
 
-                barcode_val = row.get("Barcode", row.get("barcode")) or None
-                region_val = row.get("Region", row.get("region")) or None
-                condition_val = row.get("Condition", row.get("condition")) or None
-                completeness_val = row.get("Completeness", row.get("completeness")) or None
+                barcode_val = record.get("barcode") or None
+                region_val = record.get("region") or None
+                condition_val = record.get("condition") or None
+                completeness_val = record.get("completeness") or None
 
                 if find_duplicate_game(
                     db,
@@ -173,12 +180,12 @@ async def import_csv(file: UploadFile = File(...)):
                         region_val,
                         condition_val,
                         completeness_val,
-                        row.get("Location", row.get("location")) or None,
-                        safe_float(row.get("Purchase Price", row.get("purchase_price"))),
-                        safe_float(row.get("Value", row.get("current_value"))),
-                        row.get("Notes", row.get("notes", "")) or None,
+                        record.get("location") or None,
+                        safe_float(record.get("purchase price", record.get("purchase_price"))),
+                        safe_float(record.get("value", record.get("current_value"))),
+                        record.get("notes") or None,
                         1
-                        if str(row.get("Wishlist", row.get("is_wishlist", ""))).lower()
+                        if str(record.get("wishlist", record.get("is_wishlist", ""))).lower()
                         in ("yes", "true", "1")
                         else 0,
                     ),
@@ -236,5 +243,78 @@ async def export_csv():
         iter([output.getvalue()]),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=collectabase_export.csv"},
+    )
+
+
+SAMPLE_CSV_HEADERS = [
+    "Title",
+    "Platform",
+    "Type",
+    "Region",
+    "Condition",
+    "Completeness",
+    "Barcode",
+    "Purchase Price",
+    "Value",
+    "Location",
+    "Notes",
+]
+
+
+@router.get("/api/import/csv/sample")
+async def sample_import_csv():
+    """Download an example CSV in the format the importer accepts."""
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(SAMPLE_CSV_HEADERS)
+    writer.writerows(
+        [
+            [
+                "ゼルダの伝説 時のオカリナ",
+                "Nintendo 64",
+                "game",
+                "JP",
+                "Good",
+                "CIB (Complete In Box)",
+                "4988602031234",
+                "49.90",
+                "",
+                "Shelf A",
+                "Japanese title example / 日本語の例",
+            ],
+            [
+                "Gran Turismo",
+                "PlayStation",
+                "game",
+                "PAL",
+                "Mint",
+                "Loose",
+                "",
+                "12.50",
+                "18.00",
+                "Shelf B",
+                "Accents and commas work: àèìòù, café",
+            ],
+            [
+                "Super Mario Bros. 3",
+                "NES",
+                "game",
+                "US",
+                "Fair",
+                "Loose",
+                "",
+                "",
+                "",
+                "",
+                "Empty optional fields are allowed",
+            ],
+        ]
+    )
+    # Excel on Windows needs the UTF-8 BOM to detect the encoding.
+    payload = "\ufeff" + output.getvalue()
+    return StreamingResponse(
+        iter([payload.encode("utf-8")]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=collectabase_import_sample.csv"},
     )
 

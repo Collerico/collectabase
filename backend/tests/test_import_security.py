@@ -157,6 +157,21 @@ class ImportSecurityTests(unittest.TestCase):
             "imported": 2, "skipped_duplicates": 0, "errors": None,
         })
 
+    def test_csv_import_accepts_utf8_bom_japanese_titles_and_header_case(self):
+        client = self.client_for("api/routes/import_export.py", "backend.api.routes._import_security_test")
+        csv_bytes = (
+            "\ufeffTITLE,PLATFORM,REGION,CONDITION,COMPLETENESS\n"
+            "ゼルダの伝説 時のオカリナ,Known,JP,Good,CIB (Complete In Box)\n"
+            "\"Mario, the Best\",Known,PAL,Mint,Loose\n"
+        ).encode("utf-8")
+        response = client.post("/api/import/csv", files={"file": ("items.CSV", csv_bytes, "text/csv")})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            "imported": 2, "skipped_duplicates": 0, "errors": None,
+        })
+        titles = {row[0] for row in self.connection.execute("SELECT title FROM games")}
+        self.assertEqual(titles, {"ゼルダの伝説 時のオカリナ", "Mario, the Best"})
+
 
 if __name__ == "__main__":
     unittest.main()

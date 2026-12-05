@@ -35,6 +35,7 @@ export const lookupApi = {
 export const importApi = {
   csv: (formData) => apiPostForm('/api/import/csv', formData),
   clz: (formData) => apiPostForm('/api/import/clz', formData),
+  sampleCsv: () => apiDownload('/api/import/csv/sample', 'collectabase_import_sample.csv'),
   exportCsv: () => apiDownload('/api/export/csv', 'collectabase_export.csv')
 }
 
