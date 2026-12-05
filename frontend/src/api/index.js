@@ -39,6 +39,14 @@ export const importApi = {
   exportCsv: () => apiDownload('/api/export/csv', 'collectabase_export.csv')
 }
 
+export const authApi = {
+  status: () => apiGet('/api/auth/status'),
+  setup: (payload) => apiPost('/api/auth/setup', payload),
+  login: (payload) => apiPost('/api/auth/login', payload),
+  logout: () => apiPost('/api/auth/logout', {}),
+  changePassword: (payload) => apiPost('/api/auth/password', payload)
+}
+
 export const statsApi = {
   get: () => apiGet('/api/stats'),
   getHistory: (days) => apiGet(`/api/stats/history${days ? `?days=${days}` : ''}`)

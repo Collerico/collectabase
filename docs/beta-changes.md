@@ -1,11 +1,11 @@
 # Beta changes compared with `main`
 
-This branch prepares the next Beta pre-release, `1.1.0-beta.4`. The moving branch is for ongoing tests; each tag pins one immutable snapshot.
+This branch prepares the next Beta pre-release, `1.2.0-beta.1`. The moving branch is for ongoing tests; each tag pins one immutable snapshot.
 
 - Target branch: `beta`
-- Local preparation branch: `feat/duplicate-attributes`
-- Next prerelease tag: `1.1.0-beta.4` (unprefixed)
-- Base: `origin/beta` at `265b94f` (tag `1.1.0-beta.3`)
+- Local preparation branch: `feat/auth-login`
+- Next prerelease tag: `1.2.0-beta.1` (unprefixed)
+- Base: `origin/beta` at `05b97a3` (tag `1.1.0-beta.4`)
 - Worktree: `/home/hermes/projects/collectabase-platform-autofill`
 
 ## Console catalog and metadata matching
@@ -36,6 +36,7 @@ This branch prepares the next Beta pre-release, `1.1.0-beta.4`. The moving branc
 
 - `b8c9d0e1f2a3_add_atari_2600_platform.py` adds Atari 2600 to populated installations.
 - `c9d0e1f2a3b4_add_bulk_price_job_store.py` adds durable price-job and provider-budget tables.
+- `d1a2b3c4d5e6_add_auth_tables.py` adds the single-user login tables.
 
 The dependency refresh does not alter application models or require a new database migration. The existing startup path applies any pending Alembic revisions automatically before serving requests. Alembic's `alembic_version` table remains the source of truth for schema state; the application version is recorded in the existing `app_meta` table after a successful startup migration. This adds no schema revision. The first release that records an application version cannot infer the previous version for Beta 1.1.0-beta.1 installs, because that release did not store it; subsequent starts record the previous and current version and log the transition.
 
@@ -52,9 +53,18 @@ The dependency refresh does not alter application models or require a new databa
 - Added a **Download sample CSV** action and `GET /api/import/csv/sample`, returning a UTF-8 BOM example with a Japanese title, a PAL row, and empty optional fields.
 - The README and Import page now document the CSV columns, required fields, quoting rules, the duplicate identity, and the `Wishlist` flag.
 
+## Beta 1 (1.2.0) login protection
+
+- New `COLLECTABASE_REQUIRE_LOGIN=true` switches on a single-user login. With the flag unset the app stays fully open with no login and no network restriction; enabling it over an existing collection only adds the login in front and keeps all data.
+- First start with login enabled shows an in-app setup page (styled like Collectabase) to create the one account. Setup is accepted only from a local or private network so a public visitor cannot claim the account; later logins work from any network. There are no default credentials, no generated password and nothing secret in environment variables or logs: only a salted scrypt hash is stored in the database.
+- Sessions use an HttpOnly, SameSite=Strict cookie backed by a database table of hashed tokens. Login attempts are rate-limited; password changes sign out every session.
+- The old `ADMIN_API_KEY` mechanism is removed. The authenticated session covers administrative actions, and the legacy key is no longer read from the environment or sent by the UI.
+- Password recovery is CLI-only: `docker exec -it collectabase python -m backend.cli reset-password` prompts for a new password and invalidates all sessions. It is documented in the README.
+- Migration `d1a2b3c4d5e6_add_auth_tables.py` creates `auth_users` and `auth_sessions`; no existing table or row is modified.
+
 ## Verification recorded locally
 
-- Backend CI command: **143 tests passed on both Python 3.11.18 and 3.14.10**; Alembic upgraded fresh and Stable-head SQLite databases through the single head `c9d0e1f2a3b4`, preserving collection data and without the previous SQLAlchemy deprecation warnings.
+- Backend CI command: **145 tests passed on both Python 3.11.18 and 3.14.10**; Alembic upgraded fresh and Stable-head SQLite databases through the single head `d1a2b3c4d5e6`, preserving collection data and without the previous SQLAlchemy deprecation warnings.
 - Frontend: clean `npm ci`, Vite 8 production build, `vue-tsc --noEmit`, and **29 Node tests passed** on Node 26.14.0/npm 12.2.3.
 - `npm audit` and `pip-audit` reported zero vulnerabilities; `uv pip check` passed.
 - Migration/seed coverage: existing populated platform table, fresh default platform seed, and the application-version transition record without adding a DB migration.
@@ -63,7 +73,7 @@ The dependency refresh does not alter application models or require a new databa
 
 ## Beta release and UI notices
 
-- Application/package version is `1.1.0-beta.4`; the requested unprefixed SemVer tag is accepted by the container publishing workflow. Stable remains `v1.0.0`.
-- CI runs on the `beta` branch. Each prerelease version tag triggers the GHCR publisher and moves the mutable `beta` alias; immutable tags such as `1.1.0-beta.4` remain available for pinning. `latest` is emitted only from the default/main branch, and prereleases do not move the stable `major.minor` alias.
+- Application/package version is `1.2.0-beta.1`; the requested unprefixed SemVer tag is accepted by the container publishing workflow. Stable remains `v1.0.0`.
+- CI runs on the `beta` branch. Each prerelease version tag triggers the GHCR publisher and moves the mutable `beta` alias; immutable tags such as `1.2.0-beta.1` remain available for pinning. `latest` is emitted only from the default/main branch, and prereleases do not move the stable `major.minor` alias.
 - The compact red BETA badge and hover warning appear only on My Collection. A dismissible rollback notice appears there once per browser for the active Beta version, using local storage.
 - The Compose file, data paths, and existing environment-variable names remain unchanged. Beta can advance the SQLite schema beyond what Stable understands. Before switching, create a full backup including the database and uploaded files. To roll back safely, stop Beta, restore the pre-Beta database and uploads to the same host paths before starting Stable. Do not use Beta’s Restore screen for rollback; it migrates restored backups forward to the Beta schema. Do not start Stable against a Beta-migrated database, and do not run Stable and Beta against the same database concurrently. Changes made after the backup must be exported separately.

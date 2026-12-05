@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -23,11 +23,13 @@ from .api.routes.import_export import UPLOADS_DIR, router as import_export_route
 from .api.routes.lookup import router as lookup_router
 from .api.routes.lots import router as lots_router
 from .api.routes.settings import router as settings_router
+from .api.routes.auth import router as auth_router
 from .api.routes.stats import router as stats_router
 from .clz_import import router as clz_router
 from .database import init_db
 from .price_tracker import router as price_router
 from .scheduler import init_scheduler, shutdown_scheduler
+from .services.auth import auth_enabled, authenticated_user
 
 
 @asynccontextmanager
@@ -51,6 +53,29 @@ app.include_router(stats_router)
 app.include_router(settings_router)
 app.include_router(clz_router)
 app.include_router(price_router)
+app.include_router(auth_router)
+
+PUBLIC_API_PATHS = {
+    "/api/health",
+    "/api/auth/status",
+    "/api/auth/setup",
+    "/api/auth/login",
+    "/api/auth/logout",
+}
+
+
+@app.middleware("http")
+async def require_login_guard(request: Request, call_next):
+    """Protect data APIs and uploads when single-user login is enabled."""
+    if auth_enabled():
+        path = request.url.path
+        protected = (path.startswith("/api/") and path not in PUBLIC_API_PATHS) or path.startswith("/uploads/")
+        if protected and authenticated_user(request) is None:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": {"code": "unauthorized", "message": "Login required."}},
+            )
+    return await call_next(request)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONTEND_DIR = os.path.join(BASE_DIR, "frontend", "dist")

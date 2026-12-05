@@ -30,4 +30,4 @@ services:
       # - EBAY_CLIENT_ID=
       # - EBAY_CLIENT_SECRET=
       # - RAWG_API_KEY=
-      # - ADMIN_API_KEY=
+      # - COLLECTABASE_REQUIRE_LOGIN=true

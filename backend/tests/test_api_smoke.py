@@ -381,26 +381,79 @@ class ApiSmokeTest(unittest.TestCase):
         for game_id in (existing, missing, wishlist):
             self.client.delete(f"/api/games/{game_id}")
 
-    def test_bulk_price_start_and_cancel_require_admin_key_when_configured(self):
-        from backend.price_update_jobs import create_or_get_job
+    def test_admin_endpoints_require_login_when_enabled(self):
         import os
 
-        with patch.dict(os.environ, {"ADMIN_API_KEY": "local-test-key"}):
+        with patch.dict(os.environ, {"COLLECTABASE_REQUIRE_LOGIN": "true"}):
             denied = self.client.post("/api/prices/update-all", json={
-                "mode": "all", "request_id": "admin-required-start",
+                "mode": "all", "request_id": "login-required-start",
             })
             self.assertEqual(denied.status_code, 401)
-            job, created, _token = create_or_get_job(
-                "admin-required-cancel", "all", [{"id": 1, "title": "fixture"}]
+            self.assertEqual(denied.json()["detail"]["code"], "unauthorized")
+
+    def test_login_setup_and_logout_flow_when_enabled(self):
+        import os
+        from backend.services import auth
+
+        with patch.dict(os.environ, {"COLLECTABASE_REQUIRE_LOGIN": "true"}):
+            status = self.client.get("/api/auth/status").json()
+            self.assertTrue(status["require_login"])
+            if not status["initialized"]:
+                created = self.client.post(
+                    "/api/auth/setup",
+                    json={"username": "tester", "password": "correct horse battery"},
+                )
+                self.assertEqual(created.status_code, 200)
+
+            self.assertFalse(self.client.get("/api/auth/status").json()["authenticated"])
+            denied = self.client.get("/api/games")
+            self.assertEqual(denied.status_code, 401)
+
+            bad = self.client.post(
+                "/api/auth/login", json={"username": "tester", "password": "wrong password"}
             )
-            self.assertTrue(created)
-            denied_cancel = self.client.post(f"/api/jobs/{job['id']}/cancel")
-            self.assertEqual(denied_cancel.status_code, 401)
-            allowed_cancel = self.client.post(
-                f"/api/jobs/{job['id']}/cancel", headers={"X-Admin-Key": "local-test-key"}
+            self.assertEqual(bad.status_code, 401)
+            auth.reset_attempts()
+
+            good = self.client.post(
+                "/api/auth/login",
+                json={"username": "tester", "password": "correct horse battery"},
             )
-            self.assertEqual(allowed_cancel.status_code, 200)
-            self.assertEqual(allowed_cancel.json()["state"], "cancelled")
+            self.assertEqual(good.status_code, 200)
+            self.assertTrue(self.client.get("/api/auth/status").json()["authenticated"])
+            self.assertEqual(self.client.get("/api/games").status_code, 200)
+
+            self.assertEqual(self.client.post("/api/auth/logout").status_code, 200)
+            self.assertFalse(self.client.get("/api/auth/status").json()["authenticated"])
+            self.assertEqual(self.client.get("/api/games").status_code, 401)
+
+    def test_login_rate_limit_after_repeated_failures(self):
+        import os
+        from backend.services import auth
+
+        auth.reset_attempts()
+        try:
+            with patch.dict(os.environ, {"COLLECTABASE_REQUIRE_LOGIN": "true"}):
+                status = self.client.get("/api/auth/status").json()
+                if not status["initialized"]:
+                    self.client.post(
+                        "/api/auth/setup",
+                        json={"username": "tester", "password": "correct horse battery"},
+                    )
+                    self.client.post("/api/auth/logout")
+                codes = []
+                for _ in range(auth.MAX_ATTEMPTS):
+                    res = self.client.post(
+                        "/api/auth/login", json={"username": "tester", "password": "nope"}
+                    )
+                    codes.append(res.status_code)
+                self.assertIn(401, codes)
+                limited = self.client.post(
+                    "/api/auth/login", json={"username": "tester", "password": "nope"}
+                )
+                self.assertEqual(limited.status_code, 429)
+        finally:
+            auth.reset_attempts()
 
     def test_ebay_shipping_toggle_is_saved_and_defaults_off(self):
         info = self.client.get("/api/settings/info")
@@ -1047,7 +1100,7 @@ class ApiSmokeTest(unittest.TestCase):
         self.assertEqual(self.client.get(f"/api/games/{partial_game_id}").json()["current_value"], 55.0)
 
 
-    def test_ebay_condition_snapshot_requires_admin_key_when_configured(self):
+    def test_price_history_requires_login_when_enabled(self):
         platform = self._platform_by_name("PlayStation")
         created = self.client.post("/api/games", json={
             "title": "eBay tier authorization smoke test",
@@ -1057,16 +1110,9 @@ class ApiSmokeTest(unittest.TestCase):
         game_id = created.json()["id"]
         payload = {"complete_price": 25.0}
 
-        with patch.dict(os.environ, {"ADMIN_API_KEY": "test-admin-key"}):
+        with patch.dict(os.environ, {"COLLECTABASE_REQUIRE_LOGIN": "true"}):
             unauthorized = self.client.post(f"/api/games/{game_id}/price-history", json=payload)
-            authorized = self.client.post(
-                f"/api/games/{game_id}/price-history",
-                json=payload,
-                headers={"X-Admin-Key": "test-admin-key"},
-            )
-
         self.assertEqual(unauthorized.status_code, 401)
-        self.assertEqual(authorized.status_code, 200)
         self.assertEqual(self.client.delete(f"/api/games/{game_id}").status_code, 200)
 
 
