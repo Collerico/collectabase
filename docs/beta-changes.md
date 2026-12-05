@@ -1,11 +1,11 @@
 # Beta changes compared with `main`
 
-This branch prepares the next Beta pre-release, `1.1.0-beta.3`. The moving branch is for ongoing tests; each tag pins one immutable snapshot.
+This branch prepares the next Beta pre-release, `1.1.0-beta.4`. The moving branch is for ongoing tests; each tag pins one immutable snapshot.
 
 - Target branch: `beta`
-- Local preparation branch: `fix/famicom-platform-selection`
-- Next prerelease tag: `1.1.0-beta.3` (unprefixed)
-- Base: `origin/beta` at `62fc206` (tag `1.1.0-beta.2`), from the shared code base at `origin/main` `dcbabf82`; `origin/main` has since advanced to `d99c5e0` with the Unraid template change only
+- Local preparation branch: `feat/duplicate-attributes`
+- Next prerelease tag: `1.1.0-beta.4` (unprefixed)
+- Base: `origin/beta` at `265b94f` (tag `1.1.0-beta.3`)
 - Worktree: `/home/hermes/projects/collectabase-platform-autofill`
 
 ## Console catalog and metadata matching
@@ -45,9 +45,16 @@ The dependency refresh does not alter application models or require a new databa
 - When a metadata result matches several local consoles (for example SNES and NES), the console field stays unset and lists the candidate consoles instead of choosing arbitrarily.
 - Regression tests lock in exact platform matching, so PlayStation 4 metadata cannot resolve to the original PlayStation.
 
+## Beta 4 collection and CSV changes
+
+- Duplicate detection now identifies a physical copy by title, platform, type, region, condition, and completeness. A PAL and a JP copy of the same game are no longer reported as duplicates, and the same rule applies to CSV imports.
+- CSV import decodes UTF-8 with or without a BOM (Excel exports) and falls back to Latin-1 only when needed, so Japanese, Chinese, Cyrillic, and accented titles import correctly. Header names are matched case-insensitively and may contain leading/trailing spaces.
+- Added a **Download sample CSV** action and `GET /api/import/csv/sample`, returning a UTF-8 BOM example with a Japanese title, a PAL row, and empty optional fields.
+- The README and Import page now document the CSV columns, required fields, quoting rules, the duplicate identity, and the `Wishlist` flag.
+
 ## Verification recorded locally
 
-- Backend CI command: **138 tests passed on both Python 3.11.18 and 3.14.10**; Alembic upgraded fresh and Stable-head SQLite databases through the single head `c9d0e1f2a3b4`, preserving collection data and without the previous SQLAlchemy deprecation warnings.
+- Backend CI command: **143 tests passed on both Python 3.11.18 and 3.14.10**; Alembic upgraded fresh and Stable-head SQLite databases through the single head `c9d0e1f2a3b4`, preserving collection data and without the previous SQLAlchemy deprecation warnings.
 - Frontend: clean `npm ci`, Vite 8 production build, `vue-tsc --noEmit`, and **29 Node tests passed** on Node 26.14.0/npm 12.2.3.
 - `npm audit` and `pip-audit` reported zero vulnerabilities; `uv pip check` passed.
 - Migration/seed coverage: existing populated platform table, fresh default platform seed, and the application-version transition record without adding a DB migration.
@@ -56,7 +63,7 @@ The dependency refresh does not alter application models or require a new databa
 
 ## Beta release and UI notices
 
-- Application/package version is `1.1.0-beta.3`; the requested unprefixed SemVer tag is accepted by the container publishing workflow. Stable remains `v1.0.0`.
-- CI runs on the `beta` branch. Each prerelease version tag triggers the GHCR publisher and moves the mutable `beta` alias; immutable tags such as `1.1.0-beta.3` remain available for pinning. `latest` is emitted only from the default/main branch, and prereleases do not move the stable `major.minor` alias.
+- Application/package version is `1.1.0-beta.4`; the requested unprefixed SemVer tag is accepted by the container publishing workflow. Stable remains `v1.0.0`.
+- CI runs on the `beta` branch. Each prerelease version tag triggers the GHCR publisher and moves the mutable `beta` alias; immutable tags such as `1.1.0-beta.4` remain available for pinning. `latest` is emitted only from the default/main branch, and prereleases do not move the stable `major.minor` alias.
 - The compact red BETA badge and hover warning appear only on My Collection. A dismissible rollback notice appears there once per browser for the active Beta version, using local storage.
 - The Compose file, data paths, and existing environment-variable names remain unchanged. Beta can advance the SQLite schema beyond what Stable understands. Before switching, create a full backup including the database and uploaded files. To roll back safely, stop Beta, restore the pre-Beta database and uploads to the same host paths before starting Stable. Do not use Beta’s Restore screen for rollback; it migrates restored backups forward to the Beta schema. Do not start Stable against a Beta-migrated database, and do not run Stable and Beta against the same database concurrently. Changes made after the backup must be exported separately.

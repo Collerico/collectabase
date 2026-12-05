@@ -7,9 +7,9 @@ This fork adds security fixes and dependency updates, hardens file serving, impo
 ### Stable and Beta channels
 
 - **Stable:** [`v1.0.0`](https://github.com/Collerico/collectabase/releases/tag/v1.0.0) — the recommended release.
-- **Beta:** [`1.1.0-beta.3`](https://github.com/Collerico/collectabase/releases/tag/1.1.0-beta.3) — the next pre-release for testing; it may contain bugs. The `beta` branch moves forward, while each tag pins one specific Beta build.
+- **Beta:** [`1.1.0-beta.4`](https://github.com/Collerico/collectabase/releases/tag/1.1.0-beta.4) — the next pre-release for testing; it may contain bugs. The `beta` branch moves forward, while each tag pins one specific Beta build.
 
-Beta keeps the existing Docker Compose paths and environment-variable names. Before switching, create a full backup including the database and uploaded files. From an existing checkout of this fork (`origin` points to `Collerico/collectabase`), switch in place with `git fetch origin beta`, then `git switch --track -c beta origin/beta` on first use (or `git switch beta` afterward), and run `docker compose up -d --build`. Startup automatically applies pending Alembic migrations before serving requests. If the checkout is from upstream, add this fork as a remote and fetch `beta` from it first. Beta can advance the SQLite schema; do not start Stable against a Beta-migrated database. For rollback, stop Beta, restore the pre-Beta database and uploads at the same host paths **before starting Stable**, then start Stable. Do not use Beta’s Restore screen for rollback; it migrates restored backups forward to the Beta schema. Data created after that backup must be exported separately. Do not run Stable and Beta against the same database concurrently. The next prerelease image will be `ghcr.io/collerico/collectabase:1.1.0-beta.3`.
+Beta keeps the existing Docker Compose paths and environment-variable names. Before switching, create a full backup including the database and uploaded files. From an existing checkout of this fork (`origin` points to `Collerico/collectabase`), switch in place with `git fetch origin beta`, then `git switch --track -c beta origin/beta` on first use (or `git switch beta` afterward), and run `docker compose up -d --build`. Startup automatically applies pending Alembic migrations before serving requests. If the checkout is from upstream, add this fork as a remote and fetch `beta` from it first. Beta can advance the SQLite schema; do not start Stable against a Beta-migrated database. For rollback, stop Beta, restore the pre-Beta database and uploads at the same host paths **before starting Stable**, then start Stable. Do not use Beta’s Restore screen for rollback; it migrates restored backups forward to the Beta schema. Data created after that backup must be exported separately. Do not run Stable and Beta against the same database concurrently. The next prerelease image will be `ghcr.io/collerico/collectabase:1.1.0-beta.4`.
 
 <!-- Save your screenshots as: docs/screenshot-collection.png, docs/screenshot-detail.png, docs/screenshot-stats.png, docs/screenshot-prices.png -->
 
@@ -190,7 +190,7 @@ Collectabase includes a built-in health endpoint at `/api/health`:
 ```json
 {
   "status": "healthy",
-  "version": "1.1.0-beta.3",
+  "version": "1.1.0-beta.4",
   "database": "ok",
   "uptime_seconds": 3600
 }
