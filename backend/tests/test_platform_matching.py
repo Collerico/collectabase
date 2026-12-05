@@ -34,6 +34,12 @@ class PlatformIdentityTests(unittest.TestCase):
             with self.subTest(alias=alias):
                 self.assertEqual(canonicalize_platform(alias), expected)
 
+    def test_super_famicom_names_resolve_to_the_snes_identity(self):
+        expected = canonicalize_platform("SNES")
+        for alias in ("Super Famicom", "Super Famicon"):
+            with self.subTest(alias=alias):
+                self.assertEqual(canonicalize_platform(alias), expected)
+
     def test_canonical_database_platforms_have_distinct_platform_identities(self):
         from backend.database import DEFAULT_PLATFORMS
         identities = {

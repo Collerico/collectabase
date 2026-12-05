@@ -28,6 +28,7 @@ test('provider aliases map to their explicitly intended canonical platform', () 
     ['Nintendo Entertainment System', 'NES'], ['Nintendo NES', 'NES'],
     ['Famicom', 'NES'], ['Famicon', 'NES'], ['Nintendo Famicom', 'NES'],
     ['Family Computer', 'NES'], ['Nintendo Family Computer', 'NES'],
+    ['Super Famicom', 'SNES'], ['Super Famicon', 'SNES'],
     ['Super Nintendo', 'SNES'],
     ['Super Nintendo Entertainment System', 'SNES'], ['N64', 'Nintendo 64'],
     ['Nintendo GameCube', 'GameCube'], ['Nintendo Switch', 'Nintendo Switch'],
@@ -53,6 +54,17 @@ test('ambiguous matches produce a choice hint until the user selects one', () =>
   assert.match(notice, /SNES, NES/)
   assert.match(notice, /choose the console/i)
   assert.equal(platformMatching.getPlatformSelectionNotice(candidates, idFor('NES')), '')
+})
+
+test('PlayStation 4 metadata selects PS4 even when PlayStation sorts first', () => {
+  const alphabetical = [...platforms].sort((a, b) => a.name.localeCompare(b.name))
+  const psIndex = alphabetical.findIndex(platform => platform.name === 'PlayStation')
+  const ps4Index = alphabetical.findIndex(platform => platform.name === 'PlayStation 4')
+  assert.ok(psIndex >= 0 && psIndex < ps4Index, 'PlayStation must sort before PlayStation 4')
+  assert.equal(resolvePlatformSelection(['PlayStation 4'], alphabetical), idFor('PlayStation 4'))
+  assert.equal(resolvePlatformSelection(['PlayStation 5'], alphabetical), idFor('PlayStation 5'))
+  assert.equal(resolvePlatformSelection(['Xbox One'], alphabetical), idFor('Xbox One'))
+  assert.equal(resolvePlatformSelection(['PlayStation 4', 'Xbox One'], alphabetical), null)
 })
 
 test('adjacent console names are not confused by substring or token overlap', () => {

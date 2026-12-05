@@ -21,6 +21,7 @@ const aliases = new Map([
   ['nintendo entertainment system', 'nes'], ['nintendo nes', 'nes'],
   ['famicom', 'nes'], ['famicon', 'nes'], ['nintendo famicom', 'nes'],
   ['family computer', 'nes'], ['nintendo family computer', 'nes'],
+  ['super famicom', 'snes'], ['super famicon', 'snes'],
   ['super nintendo', 'snes'], ['super nintendo entertainment system', 'snes'],
   ['nintendo super nes', 'snes'], ['n64', 'nintendo 64'],
   ['nintendo gamecube', 'gamecube'], ['game boy advance', 'game boy advance'],

@@ -60,6 +60,8 @@ _ALIASES = {
     "nintendo famicom": "nes",
     "family computer": "nes",
     "nintendo family computer": "nes",
+    "super famicom": "snes",
+    "super famicon": "snes",
     "atari vcs": "atari 2600",
     "atari vcs 2600": "atari 2600",
     "vcs 2600": "atari 2600",
