@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Collectabase Beta</Name>
+  <Repository>ghcr.io/collerico/collectabase:beta</Repository>
+  <Icon>https://raw.githubusercontent.com/Collerico/collectabase/main/frontend/public/icons/android-chrome-512x512.png</Icon>
+  <Registry>ghcr.io</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Collerico/collectabase/issues</Support>
+  <Project>https://github.com/Collerico/collectabase</Project>
+  <Overview>Rolling Beta testing channel. The beta tag follows the latest published pre-release.</Overview>
+  <Description>Beta testing channel. The beta image tag follows each published pre-release; latest remains Stable. To pin an exact release, open Advanced View and change Repository to ghcr.io/collerico/collectabase:1.1.0-beta.1 or ghcr.io/collerico/collectabase:1.1.0-beta.2. For an existing Stable container, edit its Repository field instead of adding a second container. Back up the database and uploads before switching to Beta, which may migrate the schema forward. Restore the pre-Beta backup before returning to Stable, and do not run both channels against the same database. Keep SQLite data on local storage, not an SMB share.</Description>
+  <Category>Tools:Utilities</Category>
+  <WebUI>http://[IP]:[PORT:8000]</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Collerico/collectabase/main/templates/collectabase-beta.xml</TemplateURL>
+
+  <Config Name="Web UI" Target="8000" Default="8000" Mode="tcp" Description="Collectabase web interface" Type="Port" Display="always" Required="true" Mask="false">8000</Config>
+  <Config Name="Application data" Target="/app/data" Default="/mnt/user/appdata/collectabase/data" Mode="rw" Description="SQLite database and application state. Use local storage, not an SMB share." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/collectabase/data</Config>
+  <Config Name="Uploaded images" Target="/app/uploads" Default="/mnt/user/appdata/collectabase/uploads" Mode="rw" Description="Locally cached cover and uploaded images." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/collectabase/uploads</Config>
+  <Config Name="Automatic backups" Target="/app/backups" Default="/mnt/user/appdata/collectabase/backups" Mode="rw" Description="Daily automatic backup archives." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/collectabase/backups</Config>
+  <Config Name="Time zone" Target="TZ" Default="Europe/Rome" Mode="" Description="Container time zone." Type="Variable" Display="always" Required="true" Mask="false">Europe/Rome</Config>
+  <Config Name="eBay marketplace" Target="EBAY_MARKETPLACE_ID" Default="EBAY_IT" Mode="" Description="Marketplace used for eBay price lookups." Type="Variable" Display="always" Required="false" Mask="false">EBAY_IT</Config>
+  <Config Name="Admin API key (optional)" Target="ADMIN_API_KEY" Default="" Mode="" Description="Optional key to protect write operations when exposing the instance beyond your LAN." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+</Container>
