@@ -2,7 +2,20 @@
 
 A self-hosted, sleek, and fully automated **collection manager** for games, consoles, Funko Pops, anime figures, comics, and more. Your free, robust alternative to CLZ Games — with smarter pricing, beautiful UI, and complete control over your data.
 
-This fork adds security fixes and dependency updates, hardens file serving, imports, and PriceCharting URL validation, and expands eBay price tracking with configurable searches and condition-aware estimates. It also includes an Unraid Community Applications template and a GitHub Actions workflow for publishing the container image to GHCR.
+This fork builds on the original [`TheDachlatte007/collectabase`](https://github.com/TheDachlatte007/collectabase) and adds:
+
+- **Security hardening** for static file serving, CSV imports, and PriceCharting URL validation (allowlisted hosts and origin-relative product paths).
+- **Refreshed dependencies and runtimes** — Python 3.11 → 3.14, Node 20 → 26, plus current FastAPI, Starlette, SQLAlchemy, Alembic, HTTPX, Uvicorn, Vite, Vue Router, Pinia, and TypeScript releases.
+- **Expanded eBay price tracking** with marketplace-aware Browse searches, shipping opt-in, per-condition estimates, and multi-source price history.
+- **CSV import tooling** with a documented column format, duplicate detection by physical copy, and a downloadable sample file.
+- **Unraid Stable and Beta templates** plus a GitHub Actions workflow that publishes the container image to GHCR.
+
+### Stable and Beta channels
+
+- **Stable:** [`v1.1.0`](https://github.com/Collerico/collectabase/releases/tag/v1.1.0) — the recommended release.
+- **Beta:** the `beta` branch carries the next pre-release for testing; it may contain bugs. Each Beta tag pins one specific build, while the branch moves forward.
+
+Beta keeps the existing Docker Compose paths and environment-variable names. Before switching, create a full backup including the database and uploaded files. From an existing checkout of this fork (`origin` points to `Collerico/collectabase`), switch in place with `git fetch origin beta`, then `git switch --track -c beta origin/beta` on first use (or `git switch beta` afterward), and run `docker compose up -d --build`. Startup automatically applies pending Alembic migrations before serving requests. If the checkout is from upstream, add this fork as a remote and fetch `beta` from it first. Beta can advance the SQLite schema; do not start Stable against a Beta-migrated database. For rollback, stop Beta, restore the pre-Beta database and uploads at the same host paths **before starting Stable**, then start Stable. Do not use Beta’s Restore screen for rollback; it migrates restored backups forward to the Beta schema. Data created after that backup must be exported separately. Do not run Stable and Beta against the same database concurrently. The rolling Beta image is `ghcr.io/collerico/collectabase:beta`; each tagged Beta also has an immutable version tag.
 
 <!-- Save your screenshots as: docs/screenshot-collection.png, docs/screenshot-detail.png, docs/screenshot-stats.png, docs/screenshot-prices.png -->
 
@@ -58,7 +71,7 @@ This fork adds security fixes and dependency updates, hardens file serving, impo
 
 | Layer | Technology |
 |-------|-----------|
-| **Backend** | FastAPI · Python 3.11 · SQLAlchemy · Alembic · SQLite |
+| **Backend** | FastAPI · Python 3.14 · SQLAlchemy · Alembic · SQLite |
 | **Frontend** | Vue 3 (Composition API) · Vite · Pinia · Chart.js |
 | **Deployment** | Docker · Portainer-ready · Health Check built-in |
 
@@ -69,7 +82,7 @@ This fork adds security fixes and dependency updates, hardens file serving, impo
 ### Docker Compose (recommended)
 
 ```bash
-git clone https://github.com/TheDachlatte007/collectabase.git
+git clone https://github.com/Collerico/collectabase.git
 cd collectabase
 docker-compose up -d --build
 ```
@@ -86,7 +99,7 @@ Create a new Stack and paste the contents of `docker-compose.yml`, or point to t
 
 Choose **Collectabase** for Stable (`ghcr.io/collerico/collectabase:latest`) or **Collectabase Beta** for the rolling Beta channel (`ghcr.io/collerico/collectabase:beta`). The `beta` image tag moves to each new prerelease; `latest` continues to follow Stable. Unraid's update check can then detect the changed image digest for the selected channel.
 
-To pin an exact release instead of following a channel, edit the container in **Advanced View** and set **Repository** to the full image tag, such as `ghcr.io/collerico/collectabase:1.1.0-beta.1` or `ghcr.io/collerico/collectabase:1.1.0-beta.2`. Versioned tags stay pinned while `beta` moves forward.
+To pin an exact release instead of following a channel, edit the container in **Advanced View** and set **Repository** to the full image tag, such as `ghcr.io/collerico/collectabase:1.1.0` or `ghcr.io/collerico/collectabase:1.0.0`. Versioned tags stay pinned while `beta` moves forward.
 
 Both templates use the same paths and environment settings. Run only one channel against a database at a time. Before switching to Beta, back up the database and uploads; Beta may migrate the database forward. To return to Stable, restore that pre-Beta backup before starting the Stable image. The tag itself does not send a notification; Unraid must check the registry for updates.
 
@@ -113,6 +126,23 @@ To restore a collection, upload the ZIP in Settings, inspect its contents, then 
 ### Automatic Local Backups
 
 Automatic backups run daily at 02:15 by default and are stored under the configured `COLLECTABASE_BACKUP_DIR` (`./backups` locally). They include collection data, the local Price Browser catalog, and uploaded images, but never provider credentials. Older installations without a backup directory configured continue to use `data/backups/`. Configure retention or disable the schedule in **Settings > Maintenance Jobs**. Manual full backups remain the option for a portable backup with optional encrypted provider credentials.
+
+## 📥 CSV Import
+
+Open the **Import** page and upload a UTF-8 CSV file (a leading BOM is accepted, so Excel exports work directly). UTF-8 covers Japanese, Chinese, Korean, Cyrillic, and accented Latin titles; separators must be commas and fields containing commas, quotes, or line breaks must be wrapped in double quotes.
+
+| Column | Required | Notes |
+|--------|----------|-------|
+| `Title` | yes | Original title, any language |
+| `Platform` | yes | Existing platform name; unknown names are created automatically |
+| `Type` | no | `game`, `console`, `controller`, `accessory`, `figure`, ... (defaults to `game` or is inferred) |
+| `Region` | no | e.g. `PAL`, `NTSC`, `JP`, `US`; part of the duplicate identity |
+| `Condition` | no | e.g. `Mint`, `Good`, `Fair`; part of the duplicate identity |
+| `Completeness` | no | e.g. `Loose`, `CIB (Complete In Box)`; part of the duplicate identity |
+| `Barcode`, `Purchase Price`, `Value`, `Location`, `Notes` | no | Prices accept `12.50` or `12,50` |
+| `Wishlist` | no | `yes`, `true` or `1` marks the row as a wishlist entry |
+
+Headers are matched case-insensitively. Two rows are treated as the same physical copy only when title, platform, type, region, condition, and completeness all match; the importer reports those as `skipped_duplicates`. The **Download sample CSV** button (or `GET /api/import/csv/sample`) returns a ready-to-edit example with a Japanese title, a PAL row, and empty optional fields.
 
 ---
 
@@ -145,6 +175,9 @@ python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
+# Optional backend test dependencies (includes the runtime lock)
+pip install -r requirements-test.txt
+
 # Create/update database schema
 alembic upgrade head
 
@@ -171,7 +204,7 @@ Collectabase includes a built-in health endpoint at `/api/health`:
 ```json
 {
   "status": "healthy",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "database": "ok",
   "uptime_seconds": 3600
 }

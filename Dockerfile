@@ -1,5 +1,5 @@
 # Stage 1: Build the Vue frontend
-FROM node:20-alpine AS frontend-builder
+FROM node:26-alpine AS frontend-builder
 WORKDIR /app/frontend
 
 # Copy frontend package files
@@ -12,7 +12,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # Stage 2: Build the FastAPI backend
-FROM python:3.11-slim
+FROM python:3.14-slim
 WORKDIR /app
 
 # Ensure curl is installed for potential healthchecks
@@ -20,7 +20,8 @@ RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 
 # Install python dependencies
 COPY backend/requirements.txt ./backend/
-RUN pip install --no-cache-dir -r backend/requirements.txt
+RUN python -m pip install --no-cache-dir --upgrade pip \
+    && python -m pip install --no-cache-dir -r backend/requirements.txt
 
 # Copy backend source code and CLI
 COPY backend/ ./backend/

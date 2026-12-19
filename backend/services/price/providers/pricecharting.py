@@ -1,3 +1,6 @@
+import asyncio
+import logging
+import math
 import re
 from typing import Optional
 
@@ -5,6 +8,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from ..pricecharting_urls import normalize_pricecharting_product_url
+from ..api_limits import PRICECHARTING_REQUEST_INTERVAL_SECONDS, reserve_rate_limit_slot
 from ..utils import (
     HEADERS,
     _catalog_match_score,
@@ -12,6 +16,8 @@ from ..utils import (
     _normalize_text,
     _parse_usd_price,
 )
+
+logger = logging.getLogger(__name__)
 
 def _pricecharting_token() -> Optional[str]:
     return _env_any("PRICECHARTING_TOKEN", "PRICE_CHARTING_TOKEN")
@@ -21,31 +27,45 @@ async def _fetch_pricecharting_api(title: str, platform_name: str, token: str):
     params = {"t": token, "q": query}
 
     try:
+        delay = reserve_rate_limit_slot("pricecharting", PRICECHARTING_REQUEST_INTERVAL_SECONDS)
+        if delay > 0:
+            await asyncio.sleep(delay)
         async with httpx.AsyncClient(timeout=12, headers=HEADERS) as client:
             res = await client.get("https://www.pricecharting.com/api/product", params=params)
 
-        print(f"PriceCharting API ({res.status_code}) for '{query}': {res.text[:500]}")
-        if res.status_code >= 400: return None
-
+        if res.status_code >= 400:
+            logger.warning("PriceCharting API returned HTTP %s", res.status_code)
+            return None
         payload = res.json()
-        if not isinstance(payload, dict): return None
+        if not isinstance(payload, dict):
+            return None
 
         def cents(key):
-            value = payload.get(key, 0)
-            return value / 100 if value else None
+            value = payload.get(key)
+            if isinstance(value, bool) or value is None:
+                return None
+            try:
+                amount = float(value) / 100
+            except (TypeError, ValueError, OverflowError):
+                return None
+            return round(amount, 2) if math.isfinite(amount) and amount > 0 else None
 
         loose_usd = cents("loose-price")
-        if loose_usd is None: return None
+        cib_usd = cents("cib-price")
+        new_usd = cents("new-price")
+        if not any(value is not None for value in (loose_usd, cib_usd, new_usd)):
+            return None
 
         return {
             "pricecharting_id": str(payload.get("id") or payload.get("product-id") or ""),
             "product_name": payload.get("product-name", query),
             "loose_usd": loose_usd,
-            "cib_usd": cents("cib-price"),
-            "new_usd": cents("new-price"),
+            "cib_usd": cib_usd,
+            "new_usd": new_usd,
         }
-    except Exception as e:
-        print(f"PriceCharting API error for '{query}': {e}")
+    except Exception as exc:
+        # PriceCharting embeds the token in its request URL; never log the exception.
+        logger.warning("PriceCharting API request failed (%s)", type(exc).__name__)
         return None
 
 async def _fetch_pricecharting_scrape(title: str, platform_name: str):

@@ -5,19 +5,18 @@ import test from 'node:test'
 const frontend = new URL('../', import.meta.url)
 const lockfile = JSON.parse(await readFile(new URL('package-lock.json', frontend), 'utf8'))
 
-// Patched floors for the Dependabot advisories in this dependency tree.
-// The plugin floor is the first 5.x release that supports Vite 6.
+// Minimum patched floors for the active Vite/Rolldown/Vue build chain.
+// npm audit in CI checks advisories across the full resolved dependency tree.
 const minimumVersions = {
-  vite: '6.4.4',
-  '@vitejs/plugin-vue': '5.2.1',
-  esbuild: '0.25.0',
-  rollup: '4.59.0',
+  vite: '8.4.0',
+  '@vitejs/plugin-vue': '6.0.11',
+  rolldown: '1.3.4',
   picomatch: '4.0.4',
   postcss: '8.5.23',
   nanoid: '3.3.18',
   vue: '3.5.42',
   '@vue/server-renderer': '3.5.42',
-  'source-map-js': '1.2.2',
+  'source-map-js': '1.3.0',
 }
 
 function assertPatchedVersion(version, minimum, label) {

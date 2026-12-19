@@ -6,7 +6,14 @@
     <div class="card">
       <h3>Import from CSV</h3>
       <p class="text-muted mb-2">
-        Upload a CSV file with columns: Title, Platform, Barcode, Region, Condition, Completeness, Purchase Price, Value, Notes
+        Required columns: <strong>Title</strong> and <strong>Platform</strong>. Optional:
+        Type, Barcode, Region, Condition, Completeness, Purchase Price, Value, Location, Notes,
+        Wishlist (yes/true/1).
+      </p>
+      <p class="text-muted mb-2">
+        UTF-8 CSV, comma-separated; a leading BOM is accepted. Japanese, Chinese, Cyrillic and
+        accented titles work — quote any field containing a comma, quote or line break.
+        Duplicates are matched on title, platform, type, region, condition and completeness.
       </p>
 
       <input
@@ -22,6 +29,9 @@
         :disabled="!file || importing"
       >
         {{ importing ? 'Importing...' : 'Import' }}
+      </button>
+      <button type="button" class="btn btn-secondary sample-btn" @click="downloadSample">
+        Download sample CSV
       </button>
 
       <div v-if="result" class="result mt-2">
@@ -177,6 +187,20 @@ async function exportCsv() {
     notifyError('Export failed.')
   }
 }
+
+async function downloadSample() {
+  try {
+    const res = await importApi.sampleCsv()
+    if (res.ok) notifySuccess('Sample CSV downloaded.')
+    else {
+      const detail = res.data?.detail
+      notifyError(detail?.message || detail || 'Sample download failed.')
+    }
+  } catch (e) {
+    console.error('Sample download failed:', e)
+    notifyError('Sample download failed.')
+  }
+}
 </script>
 
 <style scoped>
@@ -199,6 +223,10 @@ async function exportCsv() {
 
 input[type="file"] {
   max-width: 100%;
+}
+
+.sample-btn {
+  margin-left: 0.5rem;
 }
 
 @media (max-width: 480px) {
