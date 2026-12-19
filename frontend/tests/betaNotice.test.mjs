@@ -16,19 +16,20 @@ function memoryStorage(initial = {}) {
   }
 }
 
-test('beta transition notice is shown once per browser storage', () => {
+test('stable release never shows the first-visit Beta notice', () => {
+  assert.equal(IS_BETA_RELEASE, false)
   const storage = memoryStorage()
-  assert.equal(shouldShowBetaTransitionNotice(storage), true)
-  assert.equal(markBetaTransitionNoticeSeen(storage), true)
   assert.equal(shouldShowBetaTransitionNotice(storage), false)
+  assert.equal(markBetaTransitionNoticeSeen(storage), false)
+  assert.equal(storage.getItem('collectabase.beta.first-visit.1.1.0'), null)
 })
 
-test('storage failure keeps the notice visible rather than assuming acknowledgement', () => {
+test('storage failure in a stable release still keeps the notice hidden', () => {
   const storage = {
     getItem() { throw new Error('blocked') },
     setItem() { throw new Error('blocked') },
   }
-  assert.equal(shouldShowBetaTransitionNotice(storage), true)
+  assert.equal(shouldShowBetaTransitionNotice(storage), false)
   assert.equal(markBetaTransitionNoticeSeen(storage), false)
 })
 
@@ -44,9 +45,10 @@ test('Beta badge and first-visit rollback notice are scoped to My Collection', (
   assert.doesNotMatch(appShell, /beta-badge|beta-transition-notice/)
 })
 
-test('release channel and app package agree on the requested prerelease version', () => {
+test('release channel and app package agree on the stable version', () => {
   const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(BETA_RELEASE_VERSION, '1.1.0-beta.4')
+  assert.equal(BETA_RELEASE_VERSION, '1.1.0')
   assert.equal(packageJson.version, BETA_RELEASE_VERSION)
-  assert.equal(IS_BETA_RELEASE, true)
+  assert.equal(IS_BETA_RELEASE, false)
+  assert.ok(!BETA_RELEASE_VERSION.includes('-beta.'))
 })
