@@ -15,12 +15,23 @@ $Root = Split-Path $PSScriptRoot -Parent
 $Venv = Join-Path $Root ".build\venv"
 $Python = Join-Path $Venv "Scripts\python.exe"
 
+function Invoke-Python([string[]]$Command, [string[]]$Arguments) {
+    $exe = $Command[0]
+    $prefix = @()
+    if ($Command.Length -gt 1) {
+        $prefix = $Command[1..($Command.Length - 1)]
+    }
+    & $exe @prefix @Arguments
+}
+
 function Find-Python {
     foreach ($candidate in @("py -3.14", "py -3.13", "python")) {
         $parts = $candidate.Split(" ")
         try {
-            $version = & $parts[0] $parts[1..($parts.Length - 1)] -c "import sys; print(sys.version.split()[0])" 2>$null
-            if ($version) { return ,$parts }
+            $version = Invoke-Python $parts @("-c", "import sys; print('.'.join(str(x) for x in sys.version_info[:2]))") 2>$null
+            if ($version -and ([version]$version -ge [version]"3.13")) {
+                return $parts
+            }
         } catch {}
     }
     throw "Python 3.13+ not found. Install it from python.org and enable the 'py' launcher."
@@ -34,7 +45,7 @@ Write-Host "Using Python: $($pythonCmd -join ' ')"
 
 if (-not (Test-Path $Python)) {
     Write-Host "Creating build virtual environment..."
-    & $pythonCmd[0] $pythonCmd[1..($pythonCmd.Length - 1)] -m venv $Venv
+    Invoke-Python $pythonCmd @("-m", "venv", $Venv)
 }
 
 & $Python -m pip install --upgrade pip | Out-Null

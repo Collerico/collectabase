@@ -59,7 +59,7 @@ begin
     'Modalità di installazione', 'Scegli come installare Collectabase',
     'Standard: Program Files, dati in %LOCALAPPDATA%\Collectabase.' + #13#10 +
     'Portatile: cartella scelta, tutti i dati dentro quella cartella.',
-    False, False);
+    True, False);
   ModePage.Add('Installazione standard (Program Files)');
   ModePage.Add('Portatile (cartella scelta, dati inclusi)');
   ModePage.Values[0] := True;
@@ -110,30 +110,9 @@ begin
     Content := 'mode=' + Mode + #13#10 + 'data_dir=' + Target + #13#10;
     ForceDirectories(Target);
     SaveStringToFile(ExpandConstant('{app}\collectabase.paths'), Content, False);
+    RegWriteStringValue(HKLM, 'Software\Collectabase', 'Mode', Mode);
+    RegWriteStringValue(HKLM, 'Software\Collectabase', 'DataDir', Target);
   end;
-end;
-
-function InstalledDataDirectory(): String;
-var
-  Content: String;
-  Start: Integer;
-  Line: String;
-begin
-  Result := '';
-  if not FileExists(ExpandConstant('{app}\collectabase.paths')) then
-    Exit;
-  if not LoadStringFromFile(ExpandConstant('{app}\collectabase.paths'), Content) then
-    Exit;
-  Start := Pos('data_dir=', Content);
-  if Start = 0 then
-    Exit;
-  Line := Copy(Content, Start + 9, Length(Content));
-  Start := Pos(#13#10, Line);
-  if Start = 0 then
-    Start := Pos(#10, Line);
-  if Start > 0 then
-    Line := Copy(Line, 1, Start - 1);
-  Result := Trim(Line);
 end;
 
 procedure CurUninstallStepChanged(CurStep: TUninstallStep);
@@ -142,14 +121,20 @@ var
 begin
   if CurStep = usPostUninstall then
   begin
-    DataDir := InstalledDataDirectory;
-    if DataDir = '' then
-      Exit;
-    if MsgBox('Rimuovere anche i dati di Collectabase?' + #13#10 +
-              DataDir + #13#10#13#10 +
-              'Scegli No per conservare la collezione, le immagini e i backup.',
-              mbConfirmation, MB_YESNO) = IDYES then
-      DelTree(DataDir, True, True, True);
+    if RegQueryStringValue(HKLM, 'Software\Collectabase', 'DataDir', DataDir) then
+    begin
+      if DataDir <> '' then
+      begin
+        if MsgBox('Rimuovere anche i dati di Collectabase?' + #13#10 +
+                  DataDir + #13#10#13#10 +
+                  'Scegli No per conservare la collezione, le immagini e i backup.',
+                  mbConfirmation, MB_YESNO) = IDYES then
+          DelTree(DataDir, True, True, True);
+      end;
+    end;
+    RegDeleteValue(HKLM, 'Software\Collectabase', 'Mode');
+    RegDeleteValue(HKLM, 'Software\Collectabase', 'DataDir');
+    RegDeleteKeyIfEmpty(HKLM, 'Software\Collectabase');
     DeleteFile(ExpandConstant('{app}\collectabase.paths'));
   end;
 end;
