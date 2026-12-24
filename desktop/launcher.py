@@ -13,10 +13,8 @@ import os
 import socket
 import sys
 import threading
-import time
 import urllib.error
 import urllib.request
-from urllib.request import Request
 import webbrowser
 from pathlib import Path
 
@@ -27,6 +25,11 @@ DEFAULT_PORT = 1337
 PORT_SCAN_LIMIT = 10
 DESKTOP_APP_NAME = "Collectabase"
 PATHS_FILE = "collectabase.paths"
+LOCK_FILE = ".collectabase.lock"
+
+
+def logger():
+    return logging.getLogger("collectabase")
 
 
 def default_data_dir() -> Path:
@@ -51,15 +54,17 @@ def installed_data_dir() -> Path | None:
             continue
         configured = ""
         try:
-            configured = json.loads(raw).get("data_dir", "")
+            decoded = json.loads(raw)
+            if isinstance(decoded, dict):
+                configured = decoded.get("data_dir", "")
         except ValueError:
             for line in raw.splitlines():
                 key, _, value = line.partition("=")
                 if key.strip().lower() == "data_dir":
                     configured = value.strip()
                     break
-        if configured:
-            return Path(configured)
+        if isinstance(configured, str) and configured.strip():
+            return Path(configured.strip())
     return None
 
 
@@ -70,6 +75,12 @@ def resolve_data_dir(argument: str) -> Path:
     if installed:
         return installed.expanduser().resolve()
     return default_data_dir().resolve()
+
+
+def app_root() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+    return Path(__file__).resolve().parents[1]
 
 
 def tray_image():
@@ -89,8 +100,9 @@ def start_tray(port: int) -> None:
     try:
         import pystray
         from pystray import MenuItem as Item
+        from backend.services import desktop_control
     except Exception as exc:  # pragma: no cover - depends on the desktop bundle
-        logging.getLogger("collectabase").warning("Tray unavailable: %s", exc)
+        logger().warning("Tray unavailable: %s", exc)
         return
 
     url = f"http://127.0.0.1:{port}/"
@@ -99,31 +111,34 @@ def start_tray(port: int) -> None:
         webbrowser.open(url)
 
     def quit_app(icon, item):
-        try:
-            request = Request(url + "api/system/shutdown", method="POST")
-            urllib.request.urlopen(request, timeout=5).read()
-        except Exception:
-            os._exit(0)
+        desktop_control.request_shutdown()
         icon.stop()
 
-    icon = pystray.Icon(
-        DESKTOP_APP_NAME,
-        tray_image(),
-        f"{DESKTOP_APP_NAME} (127.0.0.1:{port})",
-        menu=pystray.Menu(Item("Apri Collectabase", open_app), Item("Esci", quit_app)),
-    )
-    threading.Thread(target=icon.run, name="collectabase-tray", daemon=True).start()
+    try:
+        image = tray_image()
+        icon = pystray.Icon(
+            DESKTOP_APP_NAME,
+            image,
+            f"{DESKTOP_APP_NAME} (127.0.0.1:{port})",
+            menu=pystray.Menu(Item("Apri Collectabase", open_app), Item("Esci", quit_app)),
+        )
+    except Exception as exc:  # pragma: no cover
+        logger().warning("Tray could not be created: %s", exc)
+        return
 
+    def run_icon():
+        try:
+            icon.run()
+        except Exception as exc:  # pragma: no cover
+            logger().warning("Tray stopped unexpectedly: %s", exc)
 
-def app_root() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
-    return Path(__file__).resolve().parents[1]
+    threading.Thread(target=run_icon, name="collectabase-tray", daemon=True).start()
 
 
 def is_free(port: int) -> bool:
+    if port < 1 or port > 65535:
+        return False
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             sock.bind(("127.0.0.1", port))
         except OSError:
@@ -133,16 +148,20 @@ def is_free(port: int) -> bool:
 
 def is_collectabase(port: int) -> bool:
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1) as response:
-            return response.status == 200
-    except (urllib.error.URLError, OSError, ValueError):
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/system/info", timeout=1) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        return bool(payload.get("desktop")) and bool(payload.get("version"))
+    except (urllib.error.URLError, OSError, ValueError, AttributeError):
         return False
 
 
 def pick_port(requested: int) -> int:
+    if requested < 1 or requested > 65535:
+        raise SystemExit(f"Invalid port {requested}; use a value between 1 and 65535.")
     if is_free(requested):
         return requested
-    for candidate in range(requested + 1, requested + 1 + PORT_SCAN_LIMIT):
+    upper = min(requested + PORT_SCAN_LIMIT, 65535)
+    for candidate in range(requested + 1, upper + 1):
         if is_free(candidate):
             return candidate
     for candidate in range(49152, 65535):
@@ -156,7 +175,8 @@ def read_instance(data_dir: Path) -> dict:
     if not path.exists():
         return {}
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return payload if isinstance(payload, dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -206,6 +226,39 @@ def configure_logging(data_dir: Path) -> None:
     )
 
 
+def acquire_lock(data_dir: Path) -> Path | None:
+    path = data_dir / LOCK_FILE
+    try:
+        descriptor = os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return None
+    except OSError as exc:
+        logger().warning("Instance lock unavailable: %s", exc)
+        return path
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(str(os.getpid()))
+    return path
+
+
+def release_lock(path: Path | None) -> None:
+    if path is None:
+        return
+    try:
+        path.unlink()
+    except OSError:
+        pass
+
+
+def open_when_ready(port: int, timeout: int = 90) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if is_collectabase(port):
+            webbrowser.open(f"http://127.0.0.1:{port}/")
+            return
+        time.sleep(1)
+    logger().warning("Server did not become ready in %s seconds", timeout)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=DESKTOP_APP_NAME)
     parser.add_argument("--data-dir", default="")
@@ -222,33 +275,64 @@ def main(argv: list[str] | None = None) -> int:
     database = configure_environment(data_dir)
     configure_logging(data_dir)
 
-    previous = read_instance(data_dir)
-    previous_port = int(previous.get("port") or 0)
-    if previous_port and is_collectabase(previous_port):
-        url = previous.get("url") or f"http://127.0.0.1:{previous_port}/"
-        logging.getLogger("collectabase").info("Already running at %s", url)
-        if not args.no_browser:
-            webbrowser.open(url)
-        return 0
+    lock = acquire_lock(data_dir)
+    if lock is None:
+        previous = read_instance(data_dir)
+        previous_port = int(previous.get("port") or 0)
+        if previous_port and is_collectabase(previous_port):
+            url = previous.get("url") or f"http://127.0.0.1:{previous_port}/"
+            logger().info("Already running at %s", url)
+            if not args.no_browser:
+                webbrowser.open(url)
+            return 0
+        # Stale lock from a crashed or closed instance: wait briefly, then take over.
+        time.sleep(1.5)
+        try:
+            (data_dir / LOCK_FILE).unlink()
+        except OSError:
+            pass
+        lock = acquire_lock(data_dir)
+        if lock is None:
+            logger().error("Another Collectabase instance is starting in %s", data_dir)
+            return 1
 
     port = pick_port(args.port)
     write_instance(data_dir, port, database)
     url = f"http://127.0.0.1:{port}/"
+    logger().info("Preparing %s in %s", DESKTOP_APP_NAME, data_dir)
 
     from backend.database import init_db
 
     init_db()
 
-    if not args.no_browser:
-        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-        start_tray(port)
-
-    logging.getLogger("collectabase").info("Starting %s at %s", DESKTOP_APP_NAME, url)
     import uvicorn
 
     from backend.main import app
+    from backend.services import desktop_control
 
-    uvicorn.run(app, host="127.0.0.1", port=port, log_config=None, access_log=False)
+    if not args.no_browser:
+        threading.Thread(target=open_when_ready, args=(port,), daemon=True).start()
+        start_tray(port)
+
+    logger().info("Starting %s at %s", DESKTOP_APP_NAME, url)
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_config=None, access_log=False)
+    server = uvicorn.Server(config)
+    server_thread = threading.Thread(target=server.run, name="collectabase-server")
+    server_thread.start()
+
+    while server_thread.is_alive():
+        if desktop_control.stop_event.wait(0.5):
+            break
+
+    if not server_thread.is_alive():
+        logger().error("Server exited unexpectedly; see collectabase.log")
+        release_lock(lock)
+        return 1
+
+    logger().info("Stopping %s", DESKTOP_APP_NAME)
+    server.should_exit = True
+    server_thread.join(timeout=15)
+    release_lock(lock)
     return 0
 
 

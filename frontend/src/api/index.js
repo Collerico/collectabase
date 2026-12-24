@@ -21,7 +21,7 @@ export const platformsApi = {
 
 export const systemApi = {
   info: () => apiGet('/api/system/info'),
-  shutdown: () => apiPost('/api/system/shutdown', {})
+  shutdown: () => apiPost('/api/system/shutdown', {}, { headers: { 'X-Collectabase-Desktop': 'shutdown' } })
 }
 
 export const locationsApi = {

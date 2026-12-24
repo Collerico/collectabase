@@ -1077,6 +1077,9 @@ class ApiSmokeTest(unittest.TestCase):
         self.assertEqual(self.client.post("/api/system/shutdown").status_code, 404)
         with patch.dict(os.environ, {"COLLECTABASE_DESKTOP": "1"}):
             self.assertTrue(self.client.get("/api/system/info").json()["desktop"])
+            refused = self.client.post("/api/system/shutdown")
+            self.assertEqual(refused.status_code, 403)
+            self.assertEqual(refused.json()["detail"]["code"], "forbidden")
 
 
 if __name__ == "__main__":

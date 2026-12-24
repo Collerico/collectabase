@@ -147,9 +147,16 @@ async function loadDesktopMode() {
 async function quitDesktop() {
   quitting.value = true
   try {
-    await systemApi.shutdown()
+    const res = await systemApi.shutdown()
+    if (!res.ok) {
+      console.warn('Shutdown refused:', res.data)
+      quitting.value = false
+      return
+    }
   } catch (e) {
     console.warn('Shutdown request failed:', e)
+    quitting.value = false
+    return
   }
   window.close()
   window.setTimeout(() => window.location.replace('about:blank'), 400)
