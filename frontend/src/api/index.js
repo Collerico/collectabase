@@ -19,6 +19,11 @@ export const platformsApi = {
   list: () => apiGet('/api/platforms')
 }
 
+export const systemApi = {
+  info: () => apiGet('/api/system/info'),
+  shutdown: () => apiPost('/api/system/shutdown', {})
+}
+
 export const locationsApi = {
   list: () => apiGet('/api/locations')
 }
