@@ -26,7 +26,7 @@ if not getattr(sys, "frozen", False):
 DEFAULT_PORT = 1337
 PORT_SCAN_LIMIT = 10
 DESKTOP_APP_NAME = "Collectabase"
-PATHS_FILE = "collectabase.paths.json"
+PATHS_FILE = "collectabase.paths"
 
 
 def default_data_dir() -> Path:
@@ -46,12 +46,20 @@ def installed_data_dir() -> Path | None:
         if not path.exists():
             continue
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-            configured = payload.get("data_dir")
-            if configured:
-                return Path(configured)
-        except (OSError, ValueError):
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
             continue
+        configured = ""
+        try:
+            configured = json.loads(raw).get("data_dir", "")
+        except ValueError:
+            for line in raw.splitlines():
+                key, _, value = line.partition("=")
+                if key.strip().lower() == "data_dir":
+                    configured = value.strip()
+                    break
+        if configured:
+            return Path(configured)
     return None
 
 

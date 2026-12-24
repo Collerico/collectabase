@@ -89,27 +89,27 @@ begin
   end;
 end;
 
-function DataDirectory(): String;
-begin
-  if PortableMode then
-    Result := ExpandConstant('{app}\data')
-  else
-    Result := ExpandConstant('{localappdata}\Collectabase');
-end;
-
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Mode: String;
   Target: String;
-  Json: String;
+  Content: String;
 begin
   if CurStep = ssPostInstall then
   begin
-    if PortableMode then Mode := 'portable' else Mode := 'standard';
-    Target := StringChangeEx(DataDirectory(), '\', '/', True);
-    Json := '{"mode":"' + Mode + '","data_dir":"' + Target + '"}';
-    ForceDirectories(DataDirectory());
-    SaveStringToFile(ExpandConstant('{app}\collectabase.paths.json'), Json, False);
+    if PortableMode then
+    begin
+      Mode := 'portable';
+      Target := ExpandConstant('{app}\data');
+    end
+    else
+    begin
+      Mode := 'standard';
+      Target := ExpandConstant('{localappdata}\Collectabase');
+    end;
+    Content := 'mode=' + Mode + #13#10 + 'data_dir=' + Target + #13#10;
+    ForceDirectories(Target);
+    SaveStringToFile(ExpandConstant('{app}\collectabase.paths'), Content, False);
   end;
 end;
 
@@ -117,21 +117,23 @@ function InstalledDataDirectory(): String;
 var
   Content: String;
   Start: Integer;
-  Rest: String;
+  Line: String;
 begin
   Result := '';
-  if not FileExists(ExpandConstant('{app}\collectabase.paths.json')) then
+  if not FileExists(ExpandConstant('{app}\collectabase.paths')) then
     Exit;
-  if not LoadStringFromFile(ExpandConstant('{app}\collectabase.paths.json'), Content) then
+  if not LoadStringFromFile(ExpandConstant('{app}\collectabase.paths'), Content) then
     Exit;
-  Start := Pos('"data_dir":"', Content);
+  Start := Pos('data_dir=', Content);
   if Start = 0 then
     Exit;
-  Rest := Copy(Content, Start + 12, Length(Content));
-  Start := Pos('"', Rest);
+  Line := Copy(Content, Start + 9, Length(Content));
+  Start := Pos(#13#10, Line);
   if Start = 0 then
-    Exit;
-  Result := Copy(Rest, 1, Start - 1);
+    Start := Pos(#10, Line);
+  if Start > 0 then
+    Line := Copy(Line, 1, Start - 1);
+  Result := Trim(Line);
 end;
 
 procedure CurUninstallStepChanged(CurStep: TUninstallStep);
@@ -140,7 +142,7 @@ var
 begin
   if CurStep = usPostUninstall then
   begin
-    DataDir := InstalledDataDirectory();
+    DataDir := InstalledDataDirectory;
     if DataDir = '' then
       Exit;
     if MsgBox('Rimuovere anche i dati di Collectabase?' + #13#10 +
@@ -148,6 +150,6 @@ begin
               'Scegli No per conservare la collezione, le immagini e i backup.',
               mbConfirmation, MB_YESNO) = IDYES then
       DelTree(DataDir, True, True, True);
-    DeleteFile(ExpandConstant('{app}\collectabase.paths.json'));
+    DeleteFile(ExpandConstant('{app}\collectabase.paths'));
   end;
 end;

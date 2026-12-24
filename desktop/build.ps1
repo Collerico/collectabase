@@ -6,7 +6,8 @@
 param(
     [switch]$SkipFrontend,
     [switch]$SkipTests,
-    [switch]$BuildInstaller
+    [switch]$BuildInstaller,
+    [string]$IsccPath = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -81,12 +82,23 @@ Write-Host "  Folder : $Output"
 Write-Host "  Zip    : $Zip"
 
 if ($BuildInstaller) {
-    $Iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
-    if (-not (Test-Path $Iscc)) {
-        $Iscc = Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe"
+    $Iscc = $IsccPath
+    if (-not $Iscc) {
+        $candidates = @(
+            (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
+            (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+            (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+        )
+        foreach ($candidate in $candidates) {
+            if (Test-Path $candidate) { $Iscc = $candidate; break }
+        }
+        if (-not $Iscc) {
+            $found = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($found) { $Iscc = $found.Source }
+        }
     }
     if (-not (Test-Path $Iscc)) {
-        throw "Inno Setup 6 not found. Install it with: winget install --id JRSoftware.InnoSetup -e --source winget"
+        throw "Inno Setup 6 not found. Pass -IsccPath '<full path to ISCC.exe>' or reinstall Inno Setup 6."
     }
     Write-Host "Building installer..."
     Push-Location $Root
