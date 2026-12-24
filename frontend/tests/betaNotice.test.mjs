@@ -47,7 +47,7 @@ test('Beta badge and first-visit rollback notice are scoped to My Collection', (
 
 test('release channel and app package agree on the stable version', () => {
   const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(BETA_RELEASE_VERSION, '1.1.0')
+  assert.equal(BETA_RELEASE_VERSION, '1.1.1')
   assert.equal(packageJson.version, BETA_RELEASE_VERSION)
   assert.equal(IS_BETA_RELEASE, false)
   assert.ok(!BETA_RELEASE_VERSION.includes('-beta.'))

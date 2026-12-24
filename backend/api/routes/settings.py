@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from ...database import get_app_meta_many, get_db, set_app_meta
+from ...db.session import get_database_url
 from ...services.backup_service import _backup_destination_dir
 from ...version import APP_VERSION
 from ...services.price.api_limits import get_ebay_daily_quota_status
@@ -144,7 +145,7 @@ async def settings_info():
     ebay_client_id = _env_any("EBAY_CLIENT_ID", "EBAY_APP_ID", "EBAY_APPID", "EBAY_CLIENTID")
     ebay_client_secret = _env_any("EBAY_CLIENT_SECRET", "EBAY_SECRET", "EBAY_CLIENTSECRET", "EBAY_SECRET_KEY")
     rawg_key = _env_any("RAWG_API_KEY", "RAWG_KEY")
-    db_path = os.getenv("DATABASE_URL", "sqlite:////app/app/data/games.db").replace("sqlite:///", "")
+    db_path = get_database_url().replace("sqlite:///", "", 1)
     try:
         db_size_bytes = os.path.getsize(db_path)
         db_size = _human_size(db_size_bytes)
