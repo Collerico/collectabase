@@ -13,6 +13,7 @@ The executable creates its data folder on first launch:
 - `games.db`, `uploads\`, `backups\`, `instance.json`, `collectabase.log` live there;
 - the server listens only on `127.0.0.1`, default port `1337`, and moves to the next free port when busy;
 - no Windows service, no autostart, no auto-update. The in-app **Quit** button stops the process. Closing the browser tab alone does not.
+- the tray icon offers **Apri Collectabase** and **Esci**; Esci stops the server like the Quit button.
 
 ## Requirements on the build machine
 
@@ -33,6 +34,21 @@ powershell -ExecutionPolicy Bypass -File desktop\build.ps1
 ```
 
 The script creates `.build\venv`, installs the backend requirements plus PyInstaller, builds the frontend with `npm ci && npm run build`, and packages the app. Re-running is incremental except for `npm ci`.
+
+### Installer
+
+With Inno Setup 6 installed (`winget install --id JRSoftware.InnoSetup -e --source winget`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File desktop\build.ps1 -BuildInstaller
+```
+
+The setup asks for the mode:
+
+- **Standard**: application in `C:\Program Files\Collectabase`, data in `%LOCALAPPDATA%\Collectabase`.
+- **Portable**: application and data in the chosen folder (`<folder>\data`), default `Documenti\Collectabase`. A warning appears when the folder looks like OneDrive.
+
+The uninstaller asks whether to remove the data folder as well. The chosen data folder is written to `collectabase.paths.json` next to the executable and read by the launcher at every start.
 
 ## Run
 

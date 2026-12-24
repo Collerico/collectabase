@@ -5,7 +5,8 @@
 [CmdletBinding()]
 param(
     [switch]$SkipFrontend,
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$BuildInstaller
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,7 +40,7 @@ if (-not (Test-Path $Python)) {
 Write-Host "Installing backend dependencies..."
 & $Python -m pip install -r (Join-Path $Root "backend\requirements.txt")
 Write-Host "Installing PyInstaller..."
-& $Python -m pip install "pyinstaller>=6.10"
+& $Python -m pip install "pyinstaller>=6.10" pystray pillow
 
 if (-not $SkipFrontend) {
     Write-Host "Building frontend..."
@@ -78,6 +79,27 @@ Write-Host ""
 Write-Host "Done:"
 Write-Host "  Folder : $Output"
 Write-Host "  Zip    : $Zip"
+
+if ($BuildInstaller) {
+    $Iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+    if (-not (Test-Path $Iscc)) {
+        $Iscc = Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe"
+    }
+    if (-not (Test-Path $Iscc)) {
+        throw "Inno Setup 6 not found. Install it with: winget install --id JRSoftware.InnoSetup -e --source winget"
+    }
+    Write-Host "Building installer..."
+    Push-Location $Root
+    try {
+        & $Iscc "desktop\collectabase.iss"
+    } finally {
+        Pop-Location
+    }
+    $Setup = Join-Path $Root "dist\CollectabaseSetup-1.1.1.exe"
+    if (Test-Path $Setup) {
+        Write-Host "  Setup  : $Setup"
+    }
+}
 Write-Host ""
 Write-Host "Smoke test:"
 Write-Host "  powershell -ExecutionPolicy Bypass -File desktop\..\Collectabase-Windows-Test.ps1 -AppExe `"$Output\Collectabase.exe`" -DataDir `"$env:LOCALAPPDATA\Collectabase`""

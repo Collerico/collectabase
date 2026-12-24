@@ -16,6 +16,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from urllib.request import Request
 import webbrowser
 from pathlib import Path
 
@@ -25,6 +26,7 @@ if not getattr(sys, "frozen", False):
 DEFAULT_PORT = 1337
 PORT_SCAN_LIMIT = 10
 DESKTOP_APP_NAME = "Collectabase"
+PATHS_FILE = "collectabase.paths.json"
 
 
 def default_data_dir() -> Path:
@@ -32,6 +34,77 @@ def default_data_dir() -> Path:
     if local:
         return Path(local) / DESKTOP_APP_NAME
     return Path.home() / DESKTOP_APP_NAME
+
+
+def installed_data_dir() -> Path | None:
+    """Data folder chosen by the installer, stored next to the executable."""
+    candidates = []
+    if getattr(sys, "frozen", False):
+        candidates.append(Path(sys.executable).resolve().parent / PATHS_FILE)
+    candidates.append(Path(__file__).resolve().parents[1] / PATHS_FILE)
+    for path in candidates:
+        if not path.exists():
+            continue
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            configured = payload.get("data_dir")
+            if configured:
+                return Path(configured)
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def resolve_data_dir(argument: str) -> Path:
+    if argument:
+        return Path(argument).expanduser().resolve()
+    installed = installed_data_dir()
+    if installed:
+        return installed.expanduser().resolve()
+    return default_data_dir().resolve()
+
+
+def tray_image():
+    from PIL import Image
+
+    for candidate in (
+        app_root() / "frontend" / "dist" / "icons" / "android-chrome-192x192.png",
+        app_root() / "frontend" / "public" / "icons" / "android-chrome-192x192.png",
+    ):
+        if candidate.exists():
+            return Image.open(candidate)
+    return Image.new("RGBA", (64, 64), (32, 32, 40, 255))
+
+
+def start_tray(port: int) -> None:
+    """Show a tray icon with Open and Quit; Quit stops the local server."""
+    try:
+        import pystray
+        from pystray import MenuItem as Item
+    except Exception as exc:  # pragma: no cover - depends on the desktop bundle
+        logging.getLogger("collectabase").warning("Tray unavailable: %s", exc)
+        return
+
+    url = f"http://127.0.0.1:{port}/"
+
+    def open_app(icon, item):
+        webbrowser.open(url)
+
+    def quit_app(icon, item):
+        try:
+            request = Request(url + "api/system/shutdown", method="POST")
+            urllib.request.urlopen(request, timeout=5).read()
+        except Exception:
+            os._exit(0)
+        icon.stop()
+
+    icon = pystray.Icon(
+        DESKTOP_APP_NAME,
+        tray_image(),
+        f"{DESKTOP_APP_NAME} (127.0.0.1:{port})",
+        menu=pystray.Menu(Item("Apri Collectabase", open_app), Item("Esci", quit_app)),
+    )
+    threading.Thread(target=icon.run, name="collectabase-tray", daemon=True).start()
 
 
 def app_root() -> Path:
@@ -127,7 +200,7 @@ def configure_logging(data_dir: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=DESKTOP_APP_NAME)
-    parser.add_argument("--data-dir", default=str(default_data_dir()))
+    parser.add_argument("--data-dir", default="")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--version", action="store_true")
@@ -137,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
         print(app_version())
         return 0
 
-    data_dir = Path(args.data_dir).expanduser().resolve()
+    data_dir = resolve_data_dir(args.data_dir)
     database = configure_environment(data_dir)
     configure_logging(data_dir)
 
@@ -160,6 +233,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.no_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+        start_tray(port)
 
     logging.getLogger("collectabase").info("Starting %s at %s", DESKTOP_APP_NAME, url)
     import uvicorn
