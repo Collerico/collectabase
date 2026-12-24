@@ -1,5 +1,14 @@
 <template>
   <div id="app" class="app-layout">
+    <button
+      v-if="desktopMode"
+      type="button"
+      class="desktop-quit"
+      :disabled="quitting"
+      @click="quitDesktop"
+    >
+      {{ quitting ? 'Stopping…' : 'Quit' }}
+    </button>
     <NotificationStack />
 
     <!-- Desktop Sidebar -->
@@ -107,23 +116,72 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import NotificationStack from './components/NotificationStack.vue'
+import { systemApi } from './api'
 
 const collapsed = ref(false)
+const desktopMode = ref(false)
+const quitting = ref(false)
 
 onMounted(() => {
   const saved = localStorage.getItem('collectabase_sidebar_collapsed')
   if (saved === 'true') {
     collapsed.value = true
   }
+  loadDesktopMode()
 })
 
 function toggleSidebar() {
   collapsed.value = !collapsed.value
   localStorage.setItem('collectabase_sidebar_collapsed', String(collapsed.value))
 }
+
+async function loadDesktopMode() {
+  try {
+    const res = await systemApi.info()
+    desktopMode.value = Boolean(res.ok && res.data?.desktop)
+  } catch {
+    desktopMode.value = false
+  }
+}
+
+async function quitDesktop() {
+  quitting.value = true
+  try {
+    const res = await systemApi.shutdown()
+    if (!res.ok) {
+      console.warn('Shutdown refused:', res.data)
+      quitting.value = false
+      return
+    }
+  } catch (e) {
+    console.warn('Shutdown request failed:', e)
+    quitting.value = false
+    return
+  }
+  window.close()
+  window.setTimeout(() => window.location.replace('about:blank'), 400)
+  window.setTimeout(() => {
+    quitting.value = false
+  }, 1500)
+}
 </script>
 
 <style scoped>
+.desktop-quit {
+  position: fixed;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 1000;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--glass-border);
+  background: var(--surface, rgba(20, 20, 24, 0.78));
+  color: var(--text, #f8fafc);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* ── Desktop Layout ── */
 .app-layout {
   display: flex;
