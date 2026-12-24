@@ -73,7 +73,7 @@ begin
   begin
     PortableMode := ModePage.Values[1];
     if PortableMode then
-      WizardForm.DirEdit.Text := ExpandConstant('{userdocs}\Collectabase')
+      WizardForm.DirEdit.Text := ExpandConstant('{localappdata}\Programs\Collectabase')
     else
       WizardForm.DirEdit.Text := ExpandConstant('{autopf}\Collectabase');
   end;

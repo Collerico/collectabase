@@ -46,9 +46,9 @@ powershell -ExecutionPolicy Bypass -File desktop\build.ps1 -BuildInstaller
 The setup asks for the mode:
 
 - **Standard**: application in `C:\Program Files\Collectabase`, data in `%LOCALAPPDATA%\Collectabase`.
-- **Portable**: application and data in the chosen folder (`<folder>\data`), default `Documenti\Collectabase`. A warning appears when the folder looks like OneDrive.
+- **Portable**: application and data in the chosen folder (`<folder>\data`), default `%LOCALAPPDATA%\Programs\Collectabase`. A warning appears when the folder looks like OneDrive.
 
-The uninstaller asks whether to remove the data folder as well. The chosen data folder is written to `collectabase.paths.json` next to the executable and read by the launcher at every start.
+The uninstaller asks whether to remove the data folder as well. The chosen data folder is written to `collectabase.paths` next to the executable and read by the launcher at every start.
 
 ## Run
 
