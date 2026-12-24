@@ -1,11 +1,11 @@
 # Beta changes compared with `main`
 
-This branch prepares the next Beta pre-release, `1.2.0-beta.1`. The moving branch is for ongoing tests; each tag pins one immutable snapshot.
+This branch prepares the next Beta pre-release, `1.2.0-beta.2`. The moving branch is for ongoing tests; each tag pins one immutable snapshot.
 
 - Target branch: `beta`
-- Local preparation branch: `feat/auth-login`
-- Next prerelease tag: `1.2.0-beta.1` (unprefixed)
-- Base: `origin/beta` at `05b97a3` (tag `1.1.0-beta.4`)
+- Local preparation branch: `fix/storage-beta-2`
+- Next prerelease tag: `1.2.0-beta.2` (unprefixed)
+- Base: `origin/beta` at `ce331d1` (tag `1.2.0-beta.1`)
 - Worktree: `/home/hermes/projects/collectabase-platform-autofill`
 
 ## Console catalog and metadata matching
@@ -73,7 +73,7 @@ The dependency refresh does not alter application models or require a new databa
 
 ## Beta release and UI notices
 
-- Application/package version is `1.2.0-beta.1`; the requested unprefixed SemVer tag is accepted by the container publishing workflow. Stable remains `v1.0.0`.
-- CI runs on the `beta` branch. Each prerelease version tag triggers the GHCR publisher and moves the mutable `beta` alias; immutable tags such as `1.2.0-beta.1` remain available for pinning. `latest` is emitted only from the default/main branch, and prereleases do not move the stable `major.minor` alias.
+- Application/package version is `1.2.0-beta.2`; the requested unprefixed SemVer tag is accepted by the container publishing workflow. Stable remains `v1.0.0`.
+- CI runs on the `beta` branch. Each prerelease version tag triggers the GHCR publisher and moves the mutable `beta` alias; immutable tags such as `1.2.0-beta.2` remain available for pinning. `latest` is emitted only from the default/main branch, and prereleases do not move the stable `major.minor` alias.
 - The compact red BETA badge and hover warning appear only on My Collection. A dismissible rollback notice appears there once per browser for the active Beta version, using local storage.
 - The Compose file, data paths, and existing environment-variable names remain unchanged. Beta can advance the SQLite schema beyond what Stable understands. Before switching, create a full backup including the database and uploaded files. To roll back safely, stop Beta, restore the pre-Beta database and uploads to the same host paths before starting Stable. Do not use Beta’s Restore screen for rollback; it migrates restored backups forward to the Beta schema. Do not start Stable against a Beta-migrated database, and do not run Stable and Beta against the same database concurrently. Changes made after the backup must be exported separately.
