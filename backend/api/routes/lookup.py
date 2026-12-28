@@ -1,13 +1,14 @@
 from datetime import datetime, timezone
+import logging
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 
 from ..errors import bad_request, not_found
 from ..security import require_admin_access
 from ..schemas import BarcodeLookup, TitleSearch, IGDBSearch
-from ...database import dict_from_row, get_db, set_app_meta
+from ...database import dict_from_row, get_app_meta, get_db, set_app_meta
 from ... import jobs
 from ...services.lookup_service import (
     cache_remote_cover,
@@ -26,6 +27,7 @@ from ...services.lookup_service import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 FALLBACKS_DIR = Path(__file__).resolve().parents[2] / "static" / "console-fallbacks"
 
 
@@ -261,6 +263,7 @@ async def enrich_game_cover(game_id: int):
 
     igdb = await lookup_igdb_title(game["title"])
     igdb_results = igdb.get("results", [])
+    community_rating = _matching_igdb_rating(game, igdb_results)
     if not cover_url and igdb_results and igdb_results[0].get("cover_url"):
         cover_url = igdb_results[0]["cover_url"]
 
@@ -273,20 +276,21 @@ async def enrich_game_cover(game_id: int):
     if not cover_url and _should_use_console_placeholder(game):
         cover_url = get_console_image(_placeholder_query(game))
 
-    if not cover_url:
+    if not cover_url and community_rating is None:
         raise not_found("No cover found")
 
-    cover_url = await cache_remote_cover(cover_url)
-    if isinstance(cover_url, str) and cover_url.startswith(("http://", "https://")):
-        cover_url = make_console_placeholder_data_url(game.get("platform_name") or game.get("title", ""))
+    if cover_url:
+        cover_url = await cache_remote_cover(cover_url)
+        if isinstance(cover_url, str) and cover_url.startswith(("http://", "https://")):
+            cover_url = make_console_placeholder_data_url(game.get("platform_name") or game.get("title", ""))
 
     with get_db() as db:
         db.execute(
-            "UPDATE games SET cover_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (cover_url, game_id),
+            "UPDATE games SET cover_url = COALESCE(?, cover_url), community_rating = COALESCE(?, community_rating), updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (cover_url, community_rating, game_id),
         )
         db.commit()
-    return {"cover_url": cover_url}
+    return {"cover_url": cover_url or game.get("cover_url"), "community_rating": community_rating}
 
 
 @router.post("/api/games/{game_id}/cover-placeholder")
@@ -318,6 +322,104 @@ async def set_console_placeholder_cover(game_id: int):
         )
         db.commit()
     return {"cover_url": cover_url}
+
+
+def _normalize_match(value) -> str:
+    import re
+    return re.sub(r"[\W_]+", " ", str(value or "").casefold()).strip()
+
+
+def _igdb_candidate_matches(item: dict, result: dict) -> bool:
+    if not isinstance(result, dict):
+        return False
+    names = [result.get("title")] + list(result.get("alternative_names") or [])
+    target_title = _normalize_match(item.get("title"))
+    if not target_title or not any(_normalize_match(name) == target_title for name in names if name):
+        return False
+    platform_names = [name for name in (result.get("platforms") or []) if name]
+    target_platform = _normalize_match(item.get("platform_name"))
+    if target_platform and platform_names:
+        if not any(_normalize_match(name) == target_platform for name in platform_names):
+            return False
+    return True
+
+
+def _matching_igdb_rating(item: dict, results: list):
+    for result in results or []:
+        if not _igdb_candidate_matches(item, result):
+            continue
+        rating = result.get("community_rating") if isinstance(result, dict) else None
+        if rating is not None:
+            return rating
+    return None
+
+
+@router.post("/api/enrich/ratings")
+async def fill_missing_ratings(
+    background_tasks: BackgroundTasks,
+    limit: int = Query(100, ge=1, le=500),
+    _admin: None = Depends(require_admin_access),
+):
+    """Start a background job that fills IGDB community ratings where missing."""
+    batch_size = limit
+    cursor = max(0, int(get_app_meta("igdb_rating_cursor", 0) or 0))
+    with get_db() as db:
+        rows = db.execute(
+            """
+            SELECT g.id, g.title, p.name AS platform_name FROM games g
+            LEFT JOIN platforms p ON p.id = g.platform_id
+            WHERE g.is_wishlist = 0 AND g.community_rating IS NULL AND g.id > ?
+            ORDER BY g.id LIMIT ?
+            """,
+            (cursor, batch_size),
+        ).fetchall()
+        if not rows and cursor > 0:
+            cursor = 0
+            rows = db.execute(
+                """
+                SELECT g.id, g.title, p.name AS platform_name FROM games g
+                LEFT JOIN platforms p ON p.id = g.platform_id
+                WHERE g.is_wishlist = 0 AND g.community_rating IS NULL
+                ORDER BY g.id LIMIT ?
+                """,
+                (batch_size,),
+            ).fetchall()
+        items = [dict_from_row(row) for row in rows]
+
+    next_cursor = items[-1]["id"] if items and len(items) >= batch_size else 0
+    job_id = jobs.start("fill_ratings", total=len(items))
+    background_tasks.add_task(_run_fill_missing_ratings, job_id, items, next_cursor)
+    return {"job_id": job_id, "total": len(items), "state": "running"}
+
+
+async def _run_fill_missing_ratings(job_id: str, items: list, next_cursor: int) -> None:
+    filled = 0
+    missing = 0
+    try:
+        for i, item in enumerate(items):
+            jobs.update(job_id, progress=i + 1)
+            igdb = await lookup_igdb_title(item["title"])
+            results = igdb.get("results", []) if isinstance(igdb, dict) else []
+            rating = _matching_igdb_rating(item, results)
+            if rating is None:
+                missing += 1
+                continue
+            with get_db() as db:
+                db.execute(
+                    "UPDATE games SET community_rating = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND community_rating IS NULL",
+                    (rating, item["id"]),
+                )
+                changed = db.execute("SELECT changes()").fetchone()[0]
+                db.commit()
+            if changed:
+                filled += 1
+            else:
+                missing += 1
+        set_app_meta("igdb_rating_cursor", str(next_cursor))
+        jobs.finish(job_id, success=filled, failed=missing)
+    except Exception:
+        logger.exception("IGDB ratings batch failed for job %s", job_id)
+        jobs.fail(job_id, message="Ratings job failed.")
 
 
 @router.post("/api/enrich/all")
@@ -357,6 +459,7 @@ async def _run_enrich_all_covers(job_id: str, items: list) -> None:
 
         igdb = await lookup_igdb_title(item["title"])
         igdb_results = igdb.get("results", [])
+        community_rating = _matching_igdb_rating(item, igdb_results)
         if not cover_url and igdb_results and igdb_results[0].get("cover_url"):
             cover_url = igdb_results[0]["cover_url"]
 
@@ -369,12 +472,13 @@ async def _run_enrich_all_covers(job_id: str, items: list) -> None:
         if not cover_url and _should_use_console_placeholder(item):
             cover_url = get_console_image(_placeholder_query(item))
 
-        if cover_url:
-            cover_url = await cache_remote_cover(cover_url)
+        if cover_url or community_rating is not None:
+            if cover_url:
+                cover_url = await cache_remote_cover(cover_url)
             with get_db() as db:
                 db.execute(
-                    "UPDATE games SET cover_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                    (cover_url, item["id"]),
+                    "UPDATE games SET cover_url = COALESCE(?, cover_url), community_rating = COALESCE(?, community_rating), updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (cover_url, community_rating, item["id"]),
                 )
                 db.commit()
             success += 1

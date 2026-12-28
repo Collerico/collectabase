@@ -76,12 +76,18 @@ export const priceApi = {
   cancelJob: (id) => apiPost(`/api/jobs/${encodeURIComponent(id)}/cancel`)
 }
 
+export const ratingsApi = {
+  fill: (limit) => apiPost(`/api/enrich/ratings?limit=${encodeURIComponent(limit)}`),
+  job: (id) => apiGet(`/api/jobs/${encodeURIComponent(id)}`)
+}
+
 export const settingsApi = {
   info: () => apiGet('/api/settings/info'),
   updateSecrets: (payload) => apiPost('/api/settings/secrets', payload),
   updateScheduler: (payload) => apiPost('/api/settings/scheduler', payload),
   updateAutoBackup: (payload) => apiPost('/api/settings/auto-backup', payload),
   updatePriceAutomation: (payload) => apiPost('/api/settings/price-automation', payload),
+  updateDisplayPreferences: (payload) => apiPost('/api/settings/display-preferences', payload),
   clearCovers: () => apiPost('/api/settings/clear-covers'),
   clearDatabase: () => apiDelete('/api/database/clear'),
   bulkEnrich: (limit) => apiPost(`/api/enrich/all?limit=${limit}`)

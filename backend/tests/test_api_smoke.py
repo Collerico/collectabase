@@ -1223,6 +1223,84 @@ class ApiSmokeTest(unittest.TestCase):
         self.assertNotIn("Brand New Console", platforms)
         self.assertEqual(self.client.delete(f"/api/games/{game_id}").status_code, 200)
 
+    def test_community_rating_and_card_display_setting(self):
+        from backend.api.routes.lookup import _matching_igdb_rating, _normalize_match
+        from backend.services.lookup_service import _igdb_rating_value
+
+        self.assertEqual(_igdb_rating_value(97.6), 98)
+        self.assertEqual(_igdb_rating_value(41.4), 41)
+        self.assertIsNone(_igdb_rating_value(None))
+        self.assertEqual(_igdb_rating_value(120), 100)
+        item = {"title": "ドラゴンクエスト", "platform_name": "NES"}
+        self.assertEqual(_normalize_match("ドラゴンクエスト"), "ドラゴンクエスト")
+        self.assertEqual(_matching_igdb_rating(item, [
+            {"title": "ドラゴンクエスト", "platforms": ["NES"]},
+            {"title": "ドラゴンクエスト", "platforms": ["NES"], "community_rating": 82},
+            {"title": "Other Game", "platforms": ["NES"], "community_rating": 99},
+        ]), 82)
+        self.assertIsNone(_matching_igdb_rating(item, [
+            {"title": "ドラゴンクエスト", "platforms": ["PlayStation"], "community_rating": 99},
+        ]))
+
+        info = self.client.get("/api/settings/info").json()
+        self.assertTrue(info["show_ratings_on_cards"])
+        disabled = self.client.post("/api/settings/display-preferences", json={"show_ratings_on_cards": False})
+        self.assertEqual(disabled.status_code, 200, disabled.text)
+        self.assertFalse(self.client.get("/api/settings/info").json()["show_ratings_on_cards"])
+        enabled = self.client.post("/api/settings/display-preferences", json={"show_ratings_on_cards": True})
+        self.assertEqual(enabled.status_code, 200, enabled.text)
+        self.assertTrue(self.client.get("/api/settings/info").json()["show_ratings_on_cards"])
+
+        platform = self._platform_by_name("PlayStation")
+        created = self.client.post("/api/games", json={
+            "title": "Community Rating Smoke Test",
+            "platform_id": platform["id"],
+            "item_type": "game",
+            "community_rating": 97,
+        })
+        self.assertEqual(created.status_code, 200, created.text)
+        game_id = created.json()["id"]
+        self.assertEqual(self.client.get(f"/api/games/{game_id}").json()["community_rating"], 97)
+        for invalid in (101, -2):
+            response = self.client.put(f"/api/games/{game_id}", json={"community_rating": invalid})
+            self.assertEqual(response.status_code, 422)
+        cleared = self.client.put(f"/api/games/{game_id}", json={"community_rating": -1})
+        self.assertEqual(cleared.status_code, 200, cleared.text)
+        self.assertIsNone(self.client.get(f"/api/games/{game_id}").json()["community_rating"])
+        exported = self.client.get("/api/export/csv")
+        self.assertIn("Community Rating", exported.text.splitlines()[0])
+        self.assertEqual(self.client.delete(f"/api/games/{game_id}").status_code, 200)
+
+    def test_fill_missing_igdb_ratings_job(self):
+        platform = self._platform_by_name("PlayStation")
+        created = self.client.post("/api/games", json={
+            "title": "IGDB Rating Batch Test",
+            "platform_id": platform["id"],
+            "item_type": "game",
+        })
+        self.assertEqual(created.status_code, 200, created.text)
+        game_id = created.json()["id"]
+        lookup = patch(
+            "backend.api.routes.lookup.lookup_igdb_title",
+            new=AsyncMock(return_value={"results": [{
+                "title": "IGDB Rating Batch Test",
+                "platforms": ["PlayStation"],
+                "community_rating": 86,
+            }]}),
+        )
+        with lookup as mocked:
+            started = self.client.post("/api/enrich/ratings", params={"limit": 100})
+            self.assertEqual(started.status_code, 200, started.text)
+            self.assertGreater(mocked.await_count, 0)
+        job_id = started.json()["job_id"]
+        job = self.client.get(f"/api/jobs/{job_id}").json()
+        self.assertEqual(job["state"], "done")
+        self.assertGreaterEqual(job["success"], 1)
+        self.assertEqual(self.client.get(f"/api/games/{game_id}").json()["community_rating"], 86)
+        self.assertEqual(self.client.post("/api/enrich/ratings", params={"limit": 0}).status_code, 422)
+        self.assertEqual(self.client.post("/api/enrich/ratings", params={"limit": 501}).status_code, 422)
+        self.assertEqual(self.client.delete(f"/api/games/{game_id}").status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

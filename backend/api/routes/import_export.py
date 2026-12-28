@@ -112,6 +112,20 @@ async def import_csv(file: UploadFile = File(...)):
                         errors.append(f"Row {row_num}: Invalid personal rating")
                         continue
 
+                raw_community = str(
+                    record.get("community rating", record.get("community_rating", "")) or ""
+                ).strip()
+                community_rating_val = None
+                if raw_community:
+                    try:
+                        community_rating_val = int(raw_community)
+                    except (ValueError, TypeError):
+                        errors.append(f"Row {row_num}: Invalid community rating")
+                        continue
+                    if community_rating_val < 0 or community_rating_val > 100:
+                        errors.append(f"Row {row_num}: Invalid community rating")
+                        continue
+
                 platform_name = str(record.get("platform", "") or "").strip()
                 if not platform_name:
                     errors.append(f"Row {row_num}: Missing platform name")
@@ -198,8 +212,8 @@ async def import_csv(file: UploadFile = File(...)):
                     INSERT INTO games (
                         title, platform_id, item_type, barcode, region, condition,
                         completeness, location, purchase_price, current_value,
-                        notes, play_status, personal_rating, play_notes, is_wishlist
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        notes, play_status, personal_rating, play_notes, community_rating, is_wishlist
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         title_val,
@@ -216,6 +230,7 @@ async def import_csv(file: UploadFile = File(...)):
                         raw_play_status or DEFAULT_PLAY_STATUS,
                         rating_val,
                         record.get("play notes", record.get("play_notes")) or None,
+                        community_rating_val,
                         1
                         if str(record.get("wishlist", record.get("is_wishlist", ""))).lower()
                         in ("yes", "true", "1")
@@ -238,7 +253,8 @@ async def export_csv():
             SELECT g.title, p.name as platform, g.item_type, g.region, g.condition,
                    g.completeness, g.barcode, g.purchase_price, g.current_value,
                    g.purchase_date, g.location, g.notes, g.developer, g.publisher,
-                   g.genre, g.is_wishlist, g.play_status, g.personal_rating, g.play_notes
+                   g.genre, g.is_wishlist, g.play_status, g.personal_rating, g.play_notes,
+                   g.community_rating
             FROM games g
             LEFT JOIN platforms p ON g.platform_id = p.id
             ORDER BY p.name, g.title
@@ -269,6 +285,7 @@ async def export_csv():
             "Play Status",
             "Personal Rating",
             "Play Notes",
+            "Community Rating",
         ]
     )
     for row in rows:

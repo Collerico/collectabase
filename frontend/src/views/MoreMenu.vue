@@ -37,6 +37,14 @@
             <div class="more-sub">Review covers, values and details</div>
           </div>
         </router-link>
+
+        <router-link to="/ratings" class="more-card">
+          <div class="more-icon">⭐</div>
+          <div class="more-copy">
+            <div class="more-title">IGDB Ratings</div>
+            <div class="more-sub">Fill missing community ratings</div>
+          </div>
+        </router-link>
       </div>
     </div>
 

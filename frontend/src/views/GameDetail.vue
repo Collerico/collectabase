@@ -512,6 +512,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { gamesApi, lookupApi, priceApi } from '../api'
 import { notifyError, notifySuccess } from '../composables/useNotifications'
 import { coverEmoji, isSvgDataCover, makeFallbackCoverDataUrl, needsAutoCover } from '../utils/coverFallback'
+import { useGameStore } from '../stores/useGameStore'
 import { isActivePlayStatus, playStatusLabel } from '../utils/playStatus'
 import {
   Chart,
@@ -1092,8 +1093,13 @@ async function enrichCover() {
   try {
     const res = await gamesApi.enrich(route.params.id)
     if (res.ok) {
-      notifySuccess('Cover enriched.')
+      const enrichedCover = res.data?.cover_url && res.data.cover_url !== game.value?.cover_url
+      const enrichedRating = res.data?.community_rating != null
+      if (enrichedCover && enrichedRating) notifySuccess('Cover and IGDB rating updated.')
+      else if (enrichedRating) notifySuccess('IGDB rating updated.')
+      else notifySuccess('Cover enriched.')
       await loadGame()
+      try { await useGameStore().refresh() } catch (e) { console.warn('Collection refresh failed:', e) }
     } else {
       const detail = res.data?.detail
       notifyError(detail?.message || detail || 'Could not enrich cover.')

@@ -36,6 +36,7 @@ export interface Game {
   play_status?: 'none' | 'backlog' | 'playing' | 'completed' | 'abandoned' | null
   personal_rating?: number | null
   play_notes?: string | null
+  community_rating?: number | null
   alt_titles?: string | string[] | null
   alt_titles_list?: string[]
   is_wishlist: number | boolean

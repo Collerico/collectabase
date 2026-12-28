@@ -59,7 +59,7 @@ class StableDatabaseUpgradeTests(unittest.TestCase):
                 game = db.execute("SELECT title FROM games").fetchone()[0]
                 platforms = {row[0] for row in db.execute("SELECT name FROM platforms")}
 
-            self.assertEqual(revision, "e2f3a4b5c6d7")
+            self.assertEqual(revision, "f3a4b5c6d7e8")
             self.assertEqual(game, "Preserved stable game")
             self.assertTrue({"Upgrade Fixture", "Atari 2600"}.issubset(platforms))
 

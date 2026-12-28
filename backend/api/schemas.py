@@ -44,6 +44,7 @@ class GameCreate(BaseModel):
     play_status: Optional[PlayStatus] = "none"
     personal_rating: Optional[int] = Field(None, ge=0, le=10)
     play_notes: Optional[str] = None
+    community_rating: Optional[int] = Field(None, ge=-1, le=100)
     is_wishlist: bool = False
     wishlist_max_price: Optional[float] = None
     character_name: Optional[str] = None
@@ -80,6 +81,7 @@ class GameUpdate(GameCreate):
     play_status: Optional[PlayStatus] = None
     personal_rating: Optional[int] = Field(None, ge=0, le=10)
     play_notes: Optional[str] = None
+    community_rating: Optional[int] = Field(None, ge=-1, le=100)
     is_wishlist: Optional[bool] = None
     wishlist_max_price: Optional[float] = None
     character_name: Optional[str] = None

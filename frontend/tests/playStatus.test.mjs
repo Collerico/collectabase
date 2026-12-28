@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PLAY_STATUS_OPTIONS, comparePersonalRating, isActivePlayStatus, playStatusLabel } from '../src/utils/playStatus.js'
+import { PLAY_STATUS_OPTIONS, comparePersonalRating, isActivePlayStatus, playStatusLabel, ratingColor, scaleCommunityRating } from '../src/utils/playStatus.js'
 
 test('play status options cover backlog, playing, completed and abandoned', () => {
   assert.deepEqual(
@@ -38,4 +38,21 @@ test('personal rating sort orders rated items and puts unrated ones last', () =>
   assert.deepEqual(desc.map((g) => g.title), ['High', 'Mid', 'Low', 'Unrated'])
   assert.deepEqual(asc.map((g) => g.title), ['Low', 'Mid', 'High', 'Unrated'])
   assert.equal(comparePersonalRating({ personal_rating: 0 }, { personal_rating: null }), 0)
+})
+
+test('IGDB 0-100 ratings scale to 0-10 with rounding', () => {
+  assert.equal(scaleCommunityRating(97), 10)
+  assert.equal(scaleCommunityRating(41), 4)
+  assert.equal(scaleCommunityRating(45), 5)
+  assert.equal(scaleCommunityRating(44.9), 4)
+  assert.equal(scaleCommunityRating(0), 0)
+  assert.equal(scaleCommunityRating(null), null)
+  assert.equal(scaleCommunityRating(''), null)
+  assert.equal(scaleCommunityRating('nope'), null)
+})
+
+test('rating colour runs from red at 0 to green at 10', () => {
+  assert.match(ratingColor(0), /^hsl\(0 /)
+  assert.match(ratingColor(10), /^hsl\(120 /)
+  assert.match(ratingColor(5), /^hsl\(60 /)
 })

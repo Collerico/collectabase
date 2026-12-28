@@ -313,6 +313,18 @@
           </div>
 
           <div class="subpanel">
+            <h3>Collection card ratings</h3>
+            <p class="text-muted mb-2">Show your personal rating on the left and the IGDB community rating, scaled from 0–100 to 0–10, on the right of each card in My Collection. Ratings appear only where available.</p>
+            <label class="clear-check">
+              <input v-model="showRatingsOnCards" type="checkbox" />
+              Show ratings on collection cards
+            </label>
+            <button @click="saveDisplayPreferences" class="btn btn-secondary mt-2" :disabled="displayPreferencesSaving">
+              {{ displayPreferencesSaving ? 'Saving…' : 'Save Display Settings' }}
+            </button>
+          </div>
+
+          <div class="subpanel">
             <h3>Automatic Backup</h3>
             <p class="text-muted mb-2">Create a local recovery ZIP every day at 02:15. Database, Price Browser catalog and uploads are included; provider credentials are excluded.</p>
             <label class="clear-check">
@@ -535,6 +547,8 @@ const priceRequestId = ref('')
 let pricePollTimer = null
 const autoPriceOnAddEnabled = ref(true)
 const priceAutomationSaving = ref(false)
+const showRatingsOnCards = ref(true)
+const displayPreferencesSaving = ref(false)
 const schedulerInterval = ref(0)
 const schedulerSaving = ref(false)
 const autoBackupEnabled = ref(true)
@@ -786,6 +800,7 @@ async function loadInfo() {
       autoBackupEnabled.value = res.data.auto_backup_enabled !== false
       autoBackupRetention.value = res.data.auto_backup_retention || 14
       autoPriceOnAddEnabled.value = res.data.auto_price_on_add_enabled !== false
+      showRatingsOnCards.value = res.data.show_ratings_on_cards !== false
     } else {
       const detail = res.data?.detail
       notifyError(detail?.message || detail || 'Failed to load settings.')
@@ -943,6 +958,26 @@ async function cancelPriceUpdate() {
     else notifyError('Could not cancel the price update.')
   } catch {
     notifyError('Could not cancel the price update.')
+  }
+}
+
+async function saveDisplayPreferences() {
+  const previous = Boolean(info.value.show_ratings_on_cards)
+  displayPreferencesSaving.value = true
+  try {
+    const res = await settingsApi.updateDisplayPreferences({ show_ratings_on_cards: Boolean(showRatingsOnCards.value) })
+    if (res.ok) {
+      info.value.show_ratings_on_cards = Boolean(res.data.show_ratings_on_cards)
+      notifySuccess('Display settings saved.')
+    } else {
+      showRatingsOnCards.value = previous !== false
+      notifyError('Failed to save display settings.')
+    }
+  } catch {
+    showRatingsOnCards.value = previous !== false
+    notifyError('Failed to save display settings.')
+  } finally {
+    displayPreferencesSaving.value = false
   }
 }
 

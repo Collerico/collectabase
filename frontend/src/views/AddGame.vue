@@ -480,6 +480,7 @@ const game = ref({
   play_status: 'none',
   personal_rating: null,
   play_notes: '',
+  community_rating: null,
   is_wishlist: false,
   igdb_id: null,
   comicvine_id: null,
@@ -537,6 +538,7 @@ async function loadGame(id) {
         play_status: data.play_status || 'none',
         personal_rating: data.personal_rating ?? null,
         play_notes: data.play_notes || '',
+        community_rating: data.community_rating ?? null,
         is_wishlist: data.is_wishlist || false,
         igdb_id: data.igdb_id || null,
         comicvine_id: data.comicvine_id || null,
@@ -800,6 +802,9 @@ function fillFromIgdb(result) {
 
   if (result.source === 'igdb') {
     game.value.igdb_id = result.igdb_id
+    game.value.community_rating = result.community_rating != null && Number.isFinite(Number(result.community_rating))
+      ? Math.round(Number(result.community_rating))
+      : -1
     game.value.genre = result.genre
     game.value.description = result.description
     game.value.release_date = result.release_date

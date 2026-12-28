@@ -361,6 +361,14 @@ async def cache_remote_cover(url: Optional[str]) -> Optional[str]:
         return url
 
 
+def _igdb_rating_value(value):
+    try:
+        rating = int(float(value) + 0.5)
+    except (TypeError, ValueError):
+        return None
+    return max(0, min(100, rating))
+
+
 async def lookup_igdb_title(title: str):
     client_id = _env_any("IGDB_CLIENT_ID")
     client_secret = _env_any("IGDB_CLIENT_SECRET")
@@ -399,7 +407,7 @@ async def lookup_igdb_title(title: str):
             headers = {"Client-ID": client_id, "Authorization": f"Bearer {access_token}"}
             query = (
                 f'search "{title}"; fields '
-                "name,first_release_date,genres.name,platforms.name,cover.url,summary,"
+                "name,first_release_date,genres.name,platforms.name,cover.url,summary,rating,"
                 "involved_companies.company.name,alternative_names.name; limit 8;"
             )
             games_response = await client.post(
@@ -438,6 +446,7 @@ async def lookup_igdb_title(title: str):
                         "description": game.get("summary", ""),
                         "developer": developer,
                         "publisher": publisher,
+                        "community_rating": _igdb_rating_value(game.get("rating")),
                     }
                 )
             return {"results": results}

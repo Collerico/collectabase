@@ -32,3 +32,18 @@ export function comparePersonalRating(a, b, mode = 'rating_desc') {
   if (ar === br) return 0
   return mode === 'rating_asc' ? ar - br : br - ar
 }
+
+export function scaleCommunityRating(value) {
+  if (value === null || value === undefined || value === '') return null
+  const raw = Number(value)
+  if (!Number.isFinite(raw) || raw < 0) return null
+  return Math.round(Math.min(100, raw) / 10)
+}
+
+export function ratingColor(value) {
+  const rating = Number(value)
+  if (!Number.isFinite(rating)) return 'var(--muted)'
+  const clamped = Math.max(0, Math.min(10, rating))
+  const hue = Math.round((clamped / 10) * 120)
+  return `hsl(${hue} 72% 52%)`
+}

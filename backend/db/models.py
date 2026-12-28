@@ -45,6 +45,7 @@ class Game(Base):
     play_status = Column(String, nullable=False, server_default="none")
     personal_rating = Column(Integer)
     play_notes = Column(Text)
+    community_rating = Column(Integer)
     is_wishlist = Column(Integer, server_default="0")
     wishlist_max_price = Column(Float)
     item_type = Column(String, server_default="game")

@@ -15,6 +15,7 @@ import Stats from './views/Stats.vue'
 import Settings from './views/Settings.vue'
 import PriceBrowser from './views/PriceBrowser.vue'
 import MoreMenu from './views/MoreMenu.vue'
+import IgdbRatings from './views/IgdbRatings.vue'
 import LotsView from './views/LotsView.vue'
 import CollectionCare from './views/CollectionCare.vue'
 import LoginView from './views/LoginView.vue'
@@ -34,6 +35,7 @@ const routes = [
   { path: '/lots', component: LotsView },
   { path: '/care', component: CollectionCare },
   { path: '/more', component: MoreMenu },
+  { path: '/ratings', component: IgdbRatings },
   { path: '/login', component: LoginView, meta: { public: true } },
   { path: '/setup', component: SetupView, meta: { public: true } },
 ]

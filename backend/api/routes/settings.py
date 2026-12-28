@@ -59,6 +59,10 @@ class AutoPriceOnAddUpdate(BaseModel):
     enabled: bool
 
 
+class DisplayPreferencesUpdate(BaseModel):
+    show_ratings_on_cards: bool = True
+
+
 
 _SECRET_FIELDS = {
     "igdb_client_id": "cfg:igdb_client_id",
@@ -235,6 +239,7 @@ async def settings_info():
             "last_auto_backup_error",
             "ebay_include_shipping",
             "auto_price_on_add_enabled",
+            "show_ratings_on_cards",
         ]
     )
     
@@ -242,6 +247,7 @@ async def settings_info():
     auto_backup_enabled = str(meta.get("auto_backup_enabled", "1")).strip().lower() not in {"0", "false", "off", "no"}
     auto_backup_retention = max(1, min(_safe_int(meta.get("auto_backup_retention", 14), 14), 90))
     auto_price_on_add_enabled = str(meta.get("auto_price_on_add_enabled", "1")).strip().lower() not in {"0", "false", "off", "no"}
+    show_ratings_on_cards = str(meta.get("show_ratings_on_cards", "1")).strip().lower() not in {"0", "false", "off", "no"}
     try:
         ebay_quota = get_ebay_daily_quota_status()
     except Exception:
@@ -276,6 +282,7 @@ async def settings_info():
         "ebay_client_secret_set": bool(ebay_client_secret),
         "ebay_include_shipping": str(_meta_value("ebay_include_shipping", "0")).strip().lower() in {"1", "true", "yes", "on"},
         "auto_price_on_add_enabled": auto_price_on_add_enabled,
+        "show_ratings_on_cards": show_ratings_on_cards,
         "ebay_browse_quota_limit": ebay_quota["limit"],
         "ebay_browse_quota_used": ebay_quota["used"],
         "ebay_browse_quota_remaining": ebay_quota["remaining"],
@@ -365,6 +372,12 @@ async def update_scheduler_settings(payload: SchedulerUpdate, _admin: None = Dep
 async def update_price_automation_settings(payload: AutoPriceOnAddUpdate, _admin: None = Depends(require_admin_access)):
     set_app_meta("auto_price_on_add_enabled", "1" if payload.enabled else "0")
     return {"ok": True, "auto_price_on_add_enabled": payload.enabled}
+
+
+@router.post("/api/settings/display-preferences")
+async def update_display_preferences(payload: DisplayPreferencesUpdate, _admin: None = Depends(require_admin_access)):
+    set_app_meta("show_ratings_on_cards", "1" if payload.show_ratings_on_cards else "0")
+    return {"ok": True, "show_ratings_on_cards": payload.show_ratings_on_cards}
 
 
 @router.post("/api/settings/auto-backup")

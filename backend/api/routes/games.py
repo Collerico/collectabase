@@ -133,9 +133,10 @@ async def create_game(game: GameCreate, background_tasks: BackgroundTasks, force
                 region, condition, completeness, location,
                 purchase_date, purchase_price, current_value, notes,
                 play_status, personal_rating, play_notes,
+                community_rating,
                 is_wishlist, wishlist_max_price,
                 character_name, series_name, scale, funko_number, vinyl_format
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''',
             (
                 game.title,
@@ -165,6 +166,7 @@ async def create_game(game: GameCreate, background_tasks: BackgroundTasks, force
                 game.play_status or DEFAULT_PLAY_STATUS,
                 normalize_rating(game.personal_rating),
                 game.play_notes or None,
+                game.community_rating if game.community_rating is not None and game.community_rating >= 0 else None,
                 1 if game.is_wishlist else 0,
                 game.wishlist_max_price,
                 game.character_name,
@@ -256,6 +258,11 @@ async def update_game(game_id: int, game: GameUpdate):
             "play_notes": (
                 (game.play_notes or None) if game.play_notes is not None else existing_data.get("play_notes")
             ),
+            "community_rating": (
+                (None if game.community_rating < 0 else game.community_rating)
+                if game.community_rating is not None
+                else existing_data.get("community_rating")
+            ),
             "is_wishlist": (
                 game.is_wishlist if game.is_wishlist is not None else bool(existing_data["is_wishlist"])
             ),
@@ -279,6 +286,7 @@ async def update_game(game_id: int, game: GameUpdate):
                 region = ?, condition = ?, completeness = ?, location = ?,
                 purchase_date = ?, purchase_price = ?, current_value = ?, notes = ?,
                 play_status = ?, personal_rating = ?, play_notes = ?,
+                community_rating = ?,
                 is_wishlist = ?, wishlist_max_price = ?,
                 character_name = ?, series_name = ?, scale = ?, funko_number = ?, vinyl_format = ?,
                 updated_at = CURRENT_TIMESTAMP
@@ -312,6 +320,7 @@ async def update_game(game_id: int, game: GameUpdate):
                 merged["play_status"],
                 merged["personal_rating"],
                 merged["play_notes"],
+                merged["community_rating"],
                 1 if merged["is_wishlist"] else 0,
                 merged["wishlist_max_price"],
                 merged["character_name"],

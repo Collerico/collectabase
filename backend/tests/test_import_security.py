@@ -30,7 +30,8 @@ class ImportSecurityTests(unittest.TestCase):
             purchase_price REAL, current_value REAL, purchase_date TEXT, notes TEXT,
             genre TEXT, description TEXT, developer TEXT, publisher TEXT,
             release_date TEXT, location TEXT, is_wishlist INTEGER,
-            play_status TEXT DEFAULT 'none', personal_rating INTEGER, play_notes TEXT
+            play_status TEXT DEFAULT 'none', personal_rating INTEGER, play_notes TEXT,
+            community_rating INTEGER
         )""")
         self.failure_target = None
         self.failure_type = RuntimeError

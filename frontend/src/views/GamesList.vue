@@ -106,6 +106,21 @@
         <div class="info">
           <h3>{{ game.title }}</h3>
           <p class="text-muted">{{ game.platform_name }}</p>
+          <div
+            v-if="showRatingsOnCards && (Number(game.personal_rating) > 0 || scaleCommunityRating(game.community_rating) != null)"
+            class="card-ratings"
+          >
+            <span
+              v-if="Number(game.personal_rating) > 0"
+              class="card-rating personal"
+              :style="{ color: ratingColor(game.personal_rating) }"
+            >★ {{ game.personal_rating }}/10</span>
+            <span
+              v-if="scaleCommunityRating(game.community_rating) != null"
+              class="card-rating community"
+              :style="{ color: ratingColor(scaleCommunityRating(game.community_rating)) }"
+            >IGDB {{ scaleCommunityRating(game.community_rating) }}/10</span>
+          </div>
           <div class="meta">
             <span v-if="game.condition" class="badge">{{ game.condition }}</span>
             <span v-if="game.completeness" class="badge">{{ game.completeness }}</span>
@@ -124,7 +139,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { useGameStore } from '../stores/useGameStore'
 import { coverEmoji, makeFallbackCoverDataUrl, needsAutoCover } from '../utils/coverFallback'
-import { comparePersonalRating, isActivePlayStatus, playStatusLabel } from '../utils/playStatus'
+import { comparePersonalRating, isActivePlayStatus, playStatusLabel, ratingColor, scaleCommunityRating } from '../utils/playStatus'
+import { settingsApi } from '../api'
 import { storeToRefs } from 'pinia'
 import {
   BETA_RELEASE_VERSION,
@@ -144,6 +160,7 @@ const sortBy = ref('name_asc')
 const brokenCoverIds = ref({})
 const isBetaRelease = IS_BETA_RELEASE
 const showBetaTransitionNotice = ref(false)
+const showRatingsOnCards = ref(true)
 const betaTooltip = `You are using Beta ${BETA_RELEASE_VERSION}. It may contain bugs. Main may not start with a Beta-migrated database; restore a pre-Beta backup to roll back safely.`
 
 function dismissBetaTransitionNotice() {
@@ -284,6 +301,11 @@ function compareGames(a, b, mode) {
 onMounted(() => {
   showBetaTransitionNotice.value = shouldShowBetaTransitionNotice()
   store.load()
+  settingsApi.info()
+    .then((res) => {
+      if (res.ok) showRatingsOnCards.value = res.data.show_ratings_on_cards !== false
+    })
+    .catch(() => {})
 })
 </script>
 
@@ -450,6 +472,21 @@ onMounted(() => {
   color: var(--primary);
   background: var(--primary-soft);
   font-size: 0.7rem;
+}
+
+.card-ratings {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.card-ratings .community {
+  margin-left: auto;
 }
 
 .filters {
