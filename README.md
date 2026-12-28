@@ -84,7 +84,7 @@ Beta keeps the existing Docker Compose paths and environment-variable names. Bef
 ### Docker Compose (recommended)
 
 ```bash
-git clone https://github.com/TheDachlatte007/collectabase.git
+git clone https://github.com/Collerico/collectabase.git
 cd collectabase
 docker-compose up -d --build
 ```

@@ -125,4 +125,4 @@ if ($BuildInstaller) {
 }
 Write-Host ""
 Write-Host "Smoke test:"
-Write-Host "  powershell -ExecutionPolicy Bypass -File desktop\..\Collectabase-Windows-Test.ps1 -AppExe `"$Output\Collectabase.exe`" -DataDir `"$env:LOCALAPPDATA\Collectabase`""
+Write-Host "  powershell -ExecutionPolicy Bypass -File desktop\Collectabase-Windows-Test.ps1 -AppExe `"$Output\Collectabase.exe`" -DataDir `"$env:LOCALAPPDATA\Collectabase`""
