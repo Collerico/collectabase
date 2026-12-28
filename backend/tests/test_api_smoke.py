@@ -1126,6 +1126,103 @@ class ApiSmokeTest(unittest.TestCase):
             refused = self.client.post("/api/system/shutdown")
             self.assertEqual(refused.status_code, 403)
 
+    def test_play_status_rating_and_play_notes_round_trip_and_filter(self):
+        platform = self._platform_by_name("PlayStation")
+        created = self.client.post("/api/games", json={
+            "title": "Play Status Smoke Test",
+            "platform_id": platform["id"],
+            "item_type": "game",
+            "notes": "private general note",
+            "play_status": "backlog",
+            "personal_rating": 8,
+            "play_notes": "Start next weekend",
+        })
+        self.assertEqual(created.status_code, 200, created.text)
+        game_id = created.json()["id"]
+
+        game = self.client.get(f"/api/games/{game_id}").json()
+        self.assertEqual(game["play_status"], "backlog")
+        self.assertEqual(game["personal_rating"], 8)
+        self.assertEqual(game["play_notes"], "Start next weekend")
+        self.assertEqual(game["notes"], "private general note")
+
+        backlog = self.client.get("/api/games", params={"play_status": "backlog"}).json()
+        self.assertIn(game_id, [row["id"] for row in backlog])
+        completed = self.client.get("/api/games", params={"play_status": "completed"}).json()
+        self.assertNotIn(game_id, [row["id"] for row in completed])
+
+        updated = self.client.put(f"/api/games/{game_id}", json={
+            "play_status": "completed",
+            "personal_rating": 0,
+            "play_notes": "",
+        })
+        self.assertEqual(updated.status_code, 200, updated.text)
+        game = self.client.get(f"/api/games/{game_id}").json()
+        self.assertEqual(game["play_status"], "completed")
+        self.assertIsNone(game["personal_rating"])
+        self.assertIsNone(game["play_notes"])
+        self.assertEqual(game["notes"], "private general note")
+
+        invalid_status = self.client.post("/api/games", json={
+            "title": "Invalid Play Status", "platform_id": platform["id"], "play_status": "paused",
+        })
+        self.assertEqual(invalid_status.status_code, 422)
+        for invalid_rating in (11, -1):
+            response = self.client.put(f"/api/games/{game_id}", json={"personal_rating": invalid_rating})
+            self.assertEqual(response.status_code, 422)
+
+        exported = self.client.get("/api/export/csv")
+        self.assertEqual(exported.status_code, 200)
+        header = exported.text.splitlines()[0]
+        for column in ("Play Status", "Personal Rating", "Play Notes"):
+            self.assertIn(column, header)
+        self.assertNotIn("Invalid Play Status", exported.text)
+        self.assertEqual(self.client.delete(f"/api/games/{game_id}").status_code, 200)
+
+    def test_play_status_csv_validation_and_export_formula_protection(self):
+        import csv
+
+        platform = self._platform_by_name("PlayStation")
+        created = self.client.post("/api/games", json={
+            "title": "Play CSV Formula Test",
+            "platform_id": platform["id"],
+            "item_type": "game",
+            "notes": "=1+1",
+            "play_status": "playing",
+            "personal_rating": 7,
+            "play_notes": "\n=2+2",
+        })
+        self.assertEqual(created.status_code, 200, created.text)
+        game_id = created.json()["id"]
+
+        exported = self.client.get("/api/export/csv")
+        rows = list(csv.reader(io.StringIO(exported.text)))
+        header = rows[0]
+        row = next(entry for entry in rows[1:] if entry[0] == "Play CSV Formula Test")
+        self.assertEqual(row[header.index("Notes")], "'=1+1")
+        self.assertEqual(row[header.index("Play Notes")], "'\n=2+2")
+
+        invalid = self.client.post("/api/import/csv", files={
+            "file": (
+                "invalid-play.csv",
+                "Title,Platform,Play Status,Personal Rating\n"
+                "Play CSV Formula Test,PlayStation,paused,5\n"
+                "Bad Rating Row,Brand New Console,backlog,11\n",
+                "text/csv",
+            )
+        })
+        self.assertEqual(invalid.status_code, 200, invalid.text)
+        body = invalid.json()
+        self.assertEqual(body["imported"], 0)
+        self.assertEqual(body["skipped_duplicates"], 0)
+        self.assertEqual(body["errors"], [
+            "Row 2: Invalid play status",
+            "Row 3: Invalid personal rating",
+        ])
+        platforms = {row["name"] for row in self.client.get("/api/platforms").json()}
+        self.assertNotIn("Brand New Console", platforms)
+        self.assertEqual(self.client.delete(f"/api/games/{game_id}").status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

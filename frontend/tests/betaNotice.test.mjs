@@ -16,10 +16,11 @@ function memoryStorage(initial = {}) {
   }
 }
 
-test('stable builds never show the beta transition notice', () => {
+test('beta transition notice is shown once per browser storage', () => {
   const storage = memoryStorage()
+  assert.equal(shouldShowBetaTransitionNotice(storage), true)
+  assert.equal(markBetaTransitionNoticeSeen(storage), true)
   assert.equal(shouldShowBetaTransitionNotice(storage), false)
-  assert.equal(markBetaTransitionNoticeSeen(storage), false)
 })
 
 test('Beta badge and first-visit rollback notice are scoped to My Collection', () => {
@@ -34,9 +35,9 @@ test('Beta badge and first-visit rollback notice are scoped to My Collection', (
   assert.doesNotMatch(appShell, /beta-badge|beta-transition-notice/)
 })
 
-test('release channel and app package agree on the stable version', () => {
+test('release channel and app package agree on the requested prerelease version', () => {
   const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(BETA_RELEASE_VERSION, '1.2.0')
+  assert.equal(BETA_RELEASE_VERSION, '1.3.0-beta.1')
   assert.equal(packageJson.version, BETA_RELEASE_VERSION)
-  assert.equal(IS_BETA_RELEASE, false)
+  assert.equal(IS_BETA_RELEASE, true)
 })

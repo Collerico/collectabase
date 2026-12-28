@@ -29,7 +29,8 @@ class ImportSecurityTests(unittest.TestCase):
             barcode TEXT, region TEXT, condition TEXT, completeness TEXT,
             purchase_price REAL, current_value REAL, purchase_date TEXT, notes TEXT,
             genre TEXT, description TEXT, developer TEXT, publisher TEXT,
-            release_date TEXT, location TEXT, is_wishlist INTEGER
+            release_date TEXT, location TEXT, is_wishlist INTEGER,
+            play_status TEXT DEFAULT 'none', personal_rating INTEGER, play_notes TEXT
         )""")
         self.failure_target = None
         self.failure_type = RuntimeError

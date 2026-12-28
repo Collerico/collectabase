@@ -1,4 +1,4 @@
-export const BETA_RELEASE_VERSION = '1.2.0'
+export const BETA_RELEASE_VERSION = '1.3.0-beta.1'
 export const IS_BETA_RELEASE = BETA_RELEASE_VERSION.includes('-beta.')
 
 const STORAGE_KEY = `collectabase.beta.first-visit.${BETA_RELEASE_VERSION}`

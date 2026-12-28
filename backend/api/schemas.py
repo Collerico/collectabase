@@ -1,6 +1,8 @@
-from typing import List, Optional, Union
+from typing import List, Literal, Optional, Union
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+PlayStatus = Literal["none", "backlog", "playing", "completed", "abandoned"]
 
 
 class TitleSearch(BaseModel):
@@ -39,6 +41,9 @@ class GameCreate(BaseModel):
     purchase_price: Optional[float] = None
     current_value: Optional[float] = None
     notes: Optional[str] = None
+    play_status: Optional[PlayStatus] = "none"
+    personal_rating: Optional[int] = Field(None, ge=0, le=10)
+    play_notes: Optional[str] = None
     is_wishlist: bool = False
     wishlist_max_price: Optional[float] = None
     character_name: Optional[str] = None
@@ -72,6 +77,9 @@ class GameUpdate(GameCreate):
     purchase_price: Optional[float] = None
     current_value: Optional[float] = None
     notes: Optional[str] = None
+    play_status: Optional[PlayStatus] = None
+    personal_rating: Optional[int] = Field(None, ge=0, le=10)
+    play_notes: Optional[str] = None
     is_wishlist: Optional[bool] = None
     wishlist_max_price: Optional[float] = None
     character_name: Optional[str] = None

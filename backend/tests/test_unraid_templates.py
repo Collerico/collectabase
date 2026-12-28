@@ -2,7 +2,6 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from backend.version import APP_VERSION
 
 
 class UnraidTemplateChannelTests(unittest.TestCase):
@@ -28,7 +27,7 @@ class UnraidTemplateChannelTests(unittest.TestCase):
         self.assertEqual(stable.findtext("Repository"), "ghcr.io/collerico/collectabase:latest")
         self.assertIn("stable", stable.findtext("Overview").lower())
         description = stable.findtext("Description")
-        self.assertIn(f":{APP_VERSION}", description)
+        self.assertIn("ghcr.io/collerico/collectabase:1.2.0", description)
         self.assertIn("Advanced View", description)
 
     def test_beta_template_selects_rolling_channel_and_documents_exact_pins(self):
@@ -39,7 +38,7 @@ class UnraidTemplateChannelTests(unittest.TestCase):
         self.assertIn("collectabase-beta.xml", beta.findtext("TemplateURL"))
         description = beta.findtext("Description")
         self.assertIn("Advanced View", description)
-        self.assertIn("1.2.0-beta.2", description)
+        self.assertIn("1.3.0-beta.1", description)
         self.assertIn("backup", description.lower())
         self.assertIn("same database", description.lower())
 

@@ -214,6 +214,14 @@
                 <label>Completeness</label>
                 <span>{{ game.completeness }}</span>
               </div>
+              <div v-if="isActivePlayStatus(game.play_status)" class="detail-item">
+                <label>Play Status</label>
+                <span>{{ playStatusLabel(game.play_status) }}</span>
+              </div>
+              <div v-if="game.personal_rating" class="detail-item">
+                <label>Personal Rating</label>
+                <span>{{ game.personal_rating }}/10</span>
+              </div>
               <div v-if="game.barcode" class="detail-item">
                 <label>Barcode</label>
                 <span>{{ game.barcode }}</span>
@@ -241,6 +249,10 @@
           </div>
         </div>
 
+        <div v-if="game.play_notes" class="notes mt-3 card">
+          <label>Play Notes</label>
+          <p>{{ game.play_notes }}</p>
+        </div>
         <div v-if="game.notes" class="notes mt-3 card">
           <label>Personal Notes</label>
           <p>{{ game.notes }}</p>
@@ -500,6 +512,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { gamesApi, lookupApi, priceApi } from '../api'
 import { notifyError, notifySuccess } from '../composables/useNotifications'
 import { coverEmoji, isSvgDataCover, makeFallbackCoverDataUrl, needsAutoCover } from '../utils/coverFallback'
+import { isActivePlayStatus, playStatusLabel } from '../utils/playStatus'
 import {
   Chart,
   LineController,

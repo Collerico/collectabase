@@ -270,6 +270,27 @@
             <textarea v-model="game.notes" rows="3"></textarea>
           </div>
 
+          <template v-if="!game.is_wishlist">
+            <div class="form-group">
+              <label>Play Status</label>
+              <select v-model="game.play_status">
+                <option v-for="option in PLAY_STATUS_OPTIONS" :key="option.value" :value="option.value">
+                  {{ option.label }}
+                </option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>Personal Rating (1-10)</label>
+              <input v-model.number="game.personal_rating" type="number" min="1" max="10" step="1" placeholder="Not rated" />
+            </div>
+
+            <div class="form-group full-width">
+              <label>Play Notes</label>
+              <textarea v-model="game.play_notes" rows="3" placeholder="Progress, thoughts, what you remember..."></textarea>
+            </div>
+          </template>
+
           <div class="form-group full-width">
             <label class="flex items-center gap-2 wishlist-toggle">
               <input v-model="game.is_wishlist" type="checkbox" />
@@ -324,6 +345,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { gamesApi, locationsApi, lookupApi, platformsApi } from '../api'
 import { useGameStore } from '../stores/useGameStore'
 import { notifyError, notifySuccess } from '../composables/useNotifications'
+import { PLAY_STATUS_OPTIONS } from '../utils/playStatus'
 import {
   getPlatformSelectionNotice,
   resolvePlatformCandidates,
@@ -455,6 +477,9 @@ const game = ref({
   current_value: null,
   purchase_date: null,
   notes: '',
+  play_status: 'none',
+  personal_rating: null,
+  play_notes: '',
   is_wishlist: false,
   igdb_id: null,
   comicvine_id: null,
@@ -509,6 +534,9 @@ async function loadGame(id) {
         current_value: data.current_value ?? null,
         purchase_date: data.purchase_date || null,
         notes: data.notes || '',
+        play_status: data.play_status || 'none',
+        personal_rating: data.personal_rating ?? null,
+        play_notes: data.play_notes || '',
         is_wishlist: data.is_wishlist || false,
         igdb_id: data.igdb_id || null,
         comicvine_id: data.comicvine_id || null,
@@ -873,6 +901,10 @@ async function saveGame() {
       ? altTitlesInput.value.split(',').map(s => s.trim()).filter(Boolean)
       : []
     payload.alt_titles = trimmedAltTitles.length > 0 ? trimmedAltTitles : null
+    payload.play_status = payload.play_status || 'none'
+    const rating = Number(payload.personal_rating)
+    payload.personal_rating = Number.isFinite(rating) && rating > 0 ? Math.min(10, Math.floor(rating)) : 0
+    payload.play_notes = payload.play_notes || ''
     if (!payload.platform_id) {
       payload.platform_id = null
     } else {

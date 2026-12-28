@@ -39,6 +39,7 @@ Beta keeps the existing Docker Compose paths and environment-variable names. Bef
 - Quantity tracking, condition grading, completeness status
 - Barcode scanning (UPC/EAN) for quick item lookup
 - Wishlist with max price alerts
+- Personal play status (backlog, playing, completed, abandoned), optional 1–10 rating and play notes, with a play-status filter in the collection
 
 ### 💰 Smart Price Tracking
 - **Automated market pricing** via PriceCharting catalog scraping
@@ -147,6 +148,7 @@ Open the **Import** page and upload a UTF-8 CSV file (a leading BOM is accepted,
 | `Completeness` | no | e.g. `Loose`, `CIB (Complete In Box)`; part of the duplicate identity |
 | `Barcode`, `Purchase Price`, `Value`, `Location`, `Notes` | no | Prices accept `12.50` or `12,50` |
 | `Wishlist` | no | `yes`, `true` or `1` marks the row as a wishlist entry |
+| `Play Status`, `Personal Rating`, `Play Notes` | no | `Play Status` accepts `none`, `backlog`, `playing`, `completed`, `abandoned`; rating is 1–10 |
 
 Headers are matched case-insensitively. Two rows are treated as the same physical copy only when title, platform, type, region, condition, and completeness all match; the importer reports those as `skipped_duplicates`. The **Download sample CSV** button (or `GET /api/import/csv/sample`) returns a ready-to-edit example with a Japanese title, a PAL row, and empty optional fields.
 

@@ -9,10 +9,18 @@ from fastapi.responses import StreamingResponse
 
 from ...database import get_db
 from ...services.duplicates import find_duplicate_game
+from ...services.play_status import DEFAULT_PLAY_STATUS, PLAY_STATUSES
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def safe_csv_cell(value):
+    """Prevent spreadsheet software from evaluating exported text as a formula."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r", "\n"):
+        return "'" + value
+    return value
 
 DEFAULT_UPLOADS_DIR = "/app/uploads" if Path("/app").exists() else str(Path(__file__).resolve().parents[3] / "uploads")
 UPLOADS_DIR = os.getenv("UPLOADS_DIR", DEFAULT_UPLOADS_DIR)
@@ -83,6 +91,27 @@ async def import_csv(file: UploadFile = File(...)):
                     for key, value in row.items()
                     if key is not None
                 }
+                raw_play_status = str(
+                    record.get("play status", record.get("play_status", "")) or ""
+                ).strip().lower()
+                if raw_play_status and raw_play_status not in PLAY_STATUSES:
+                    errors.append(f"Row {row_num}: Invalid play status")
+                    continue
+
+                raw_rating = str(
+                    record.get("personal rating", record.get("personal_rating", "")) or ""
+                ).strip()
+                rating_val = None
+                if raw_rating:
+                    try:
+                        rating_val = int(raw_rating)
+                    except (ValueError, TypeError):
+                        errors.append(f"Row {row_num}: Invalid personal rating")
+                        continue
+                    if rating_val < 1 or rating_val > 10:
+                        errors.append(f"Row {row_num}: Invalid personal rating")
+                        continue
+
                 platform_name = str(record.get("platform", "") or "").strip()
                 if not platform_name:
                     errors.append(f"Row {row_num}: Missing platform name")
@@ -169,8 +198,8 @@ async def import_csv(file: UploadFile = File(...)):
                     INSERT INTO games (
                         title, platform_id, item_type, barcode, region, condition,
                         completeness, location, purchase_price, current_value,
-                        notes, is_wishlist
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        notes, play_status, personal_rating, play_notes, is_wishlist
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         title_val,
@@ -184,6 +213,9 @@ async def import_csv(file: UploadFile = File(...)):
                         safe_float(record.get("purchase price", record.get("purchase_price"))),
                         safe_float(record.get("value", record.get("current_value"))),
                         record.get("notes") or None,
+                        raw_play_status or DEFAULT_PLAY_STATUS,
+                        rating_val,
+                        record.get("play notes", record.get("play_notes")) or None,
                         1
                         if str(record.get("wishlist", record.get("is_wishlist", ""))).lower()
                         in ("yes", "true", "1")
@@ -206,7 +238,7 @@ async def export_csv():
             SELECT g.title, p.name as platform, g.item_type, g.region, g.condition,
                    g.completeness, g.barcode, g.purchase_price, g.current_value,
                    g.purchase_date, g.location, g.notes, g.developer, g.publisher,
-                   g.genre, g.is_wishlist
+                   g.genre, g.is_wishlist, g.play_status, g.personal_rating, g.play_notes
             FROM games g
             LEFT JOIN platforms p ON g.platform_id = p.id
             ORDER BY p.name, g.title
@@ -234,10 +266,13 @@ async def export_csv():
             "Publisher",
             "Genre",
             "Wishlist",
+            "Play Status",
+            "Personal Rating",
+            "Play Notes",
         ]
     )
     for row in rows:
-        writer.writerow(list(row))
+        writer.writerow([safe_csv_cell(value) for value in row])
     output.seek(0)
     return StreamingResponse(
         iter([output.getvalue()]),

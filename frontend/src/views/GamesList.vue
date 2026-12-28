@@ -47,6 +47,14 @@
           <option value="funko">🍿 Funko Pops</option>
           <option value="misc">📦 Misc</option>
         </select>
+        <select v-model="selectedPlayStatus" class="filter-select" aria-label="Play status">
+          <option value="">All Play Statuses</option>
+          <option value="backlog">Backlog ({{ playStatusCounts.backlog || 0 }})</option>
+          <option value="playing">Playing ({{ playStatusCounts.playing || 0 }})</option>
+          <option value="completed">Completed ({{ playStatusCounts.completed || 0 }})</option>
+          <option value="abandoned">Abandoned ({{ playStatusCounts.abandoned || 0 }})</option>
+          <option value="none">Not set ({{ playStatusCounts.none || 0 }})</option>
+        </select>
         <select v-model="sortBy" class="filter-select">
           <option value="name_asc">Sort: Name A-Z</option>
           <option value="name_desc">Sort: Name Z-A</option>
@@ -100,6 +108,7 @@
             <span v-if="game.condition" class="badge">{{ game.condition }}</span>
             <span v-if="game.completeness" class="badge">{{ game.completeness }}</span>
             <span v-if="game.item_type" class="badge type-badge">{{ typeLabel(game.item_type) }}</span>
+            <span v-if="isActivePlayStatus(game.play_status)" class="badge play-status-badge">{{ playStatusLabel(game.play_status) }}</span>
           </div>
           <p v-if="game.current_value" class="value">€{{ game.current_value }}</p>
         </div>
@@ -113,6 +122,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useGameStore } from '../stores/useGameStore'
 import { coverEmoji, makeFallbackCoverDataUrl, needsAutoCover } from '../utils/coverFallback'
+import { isActivePlayStatus, playStatusLabel } from '../utils/playStatus'
 import { storeToRefs } from 'pinia'
 import {
   BETA_RELEASE_VERSION,
@@ -127,6 +137,7 @@ const { collection: games, platforms, loading } = storeToRefs(store)
 const search = ref('')
 const selectedPlatform = ref('')
 const selectedType = ref('')
+const selectedPlayStatus = ref('')
 const sortBy = ref('name_asc')
 const brokenCoverIds = ref({})
 const isBetaRelease = IS_BETA_RELEASE
@@ -148,12 +159,23 @@ const filteredGames = computed(() => {
     const matchesSearch = !q || haystack.includes(q)
     const matchesPlatform = !selectedPlatform.value || String(g.platform_id) === String(selectedPlatform.value)
     const matchesType = !selectedType.value || g.item_type === selectedType.value
-    return matchesSearch && matchesPlatform && matchesType
+    const status = g.play_status || 'none'
+    const matchesPlayStatus = !selectedPlayStatus.value || status === selectedPlayStatus.value
+    return matchesSearch && matchesPlatform && matchesType && matchesPlayStatus
   })
 
   const sorted = [...filtered]
   sorted.sort((a, b) => compareGames(a, b, sortBy.value))
   return sorted
+})
+
+const playStatusCounts = computed(() => {
+  const counts = { none: 0, backlog: 0, playing: 0, completed: 0, abandoned: 0 }
+  for (const g of games.value) {
+    const status = g.play_status && counts[g.play_status] !== undefined ? g.play_status : 'none'
+    counts[status] += 1
+  }
+  return counts
 })
 
 const platformCounts = computed(() => {

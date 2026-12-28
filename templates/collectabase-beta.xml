@@ -11,7 +11,7 @@
   <Support>https://github.com/Collerico/collectabase/issues</Support>
   <Project>https://github.com/Collerico/collectabase</Project>
   <Overview>Rolling Beta testing channel. The beta tag follows the latest published pre-release.</Overview>
-  <Description>Beta testing channel. The beta image tag follows each published pre-release; latest remains Stable. To pin an exact release, open Advanced View and change Repository to ghcr.io/collerico/collectabase:1.2.0-beta.2. For an existing Stable container, edit its Repository field instead of adding a second container. Back up the database and uploads before switching to Beta, which may migrate the schema forward. Restore the pre-Beta backup before returning to Stable, and do not run both channels against the same database. Keep SQLite data on local storage, not an SMB share.</Description>
+  <Description>Beta testing channel. The beta image tag follows each published pre-release; latest remains Stable. To pin an exact release, open Advanced View and change Repository to ghcr.io/collerico/collectabase:1.3.0-beta.1. For an existing Stable container, edit its Repository field instead of adding a second container. Back up the database and uploads before switching to Beta, which may migrate the schema forward. Restore the pre-Beta backup before returning to Stable, and do not run both channels against the same database. Keep SQLite data on local storage, not an SMB share.</Description>
   <Category>Tools:Utilities</Category>
   <WebUI>http://[IP]:[PORT:8000]</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/Collerico/collectabase/main/templates/collectabase-beta.xml</TemplateURL>

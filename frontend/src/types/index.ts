@@ -33,6 +33,9 @@ export interface Game {
   current_value?: number | null
   last_price_at?: string | null
   notes?: string | null
+  play_status?: 'none' | 'backlog' | 'playing' | 'completed' | 'abandoned' | null
+  personal_rating?: number | null
+  play_notes?: string | null
   alt_titles?: string | string[] | null
   alt_titles_list?: string[]
   is_wishlist: number | boolean
