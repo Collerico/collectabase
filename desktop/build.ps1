@@ -118,7 +118,7 @@ if ($BuildInstaller) {
     } finally {
         Pop-Location
     }
-    $Setup = Join-Path $Root "dist\CollectabaseSetup-1.1.1.exe"
+    $Setup = Join-Path $Root "dist\CollectabaseSetup-1.2.0.exe"
     if (Test-Path $Setup) {
         Write-Host "  Setup  : $Setup"
     }

@@ -5,7 +5,7 @@
 ;   Portable  -> chosen folder, data inside <folder>\data
 
 #define MyAppName "Collectabase"
-#define MyAppVersion "1.1.1"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Collerico"
 #define MyAppURL "https://github.com/Collerico/collectabase"
 #define MyAppExeName "Collectabase.exe"
