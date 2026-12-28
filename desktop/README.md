@@ -29,7 +29,7 @@ The end user does not need Python, Node or Docker: everything is bundled.
 ```powershell
 git clone https://github.com/Collerico/collectabase.git
 cd collectabase
-git switch feat/windows-desktop
+git switch main
 powershell -ExecutionPolicy Bypass -File desktop\build.ps1
 ```
 
@@ -66,7 +66,7 @@ Useful switches:
 ## Smoke test
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\Collectabase-Windows-Test.ps1 `
+powershell -ExecutionPolicy Bypass -File .\desktop\Collectabase-Windows-Test.ps1 `
   -AppExe ".\dist\Collectabase\Collectabase.exe" `
   -DataDir "$env:LOCALAPPDATA\Collectabase"
 ```

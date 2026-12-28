@@ -56,7 +56,7 @@ var
 procedure InitializeWizard;
 begin
   ModePage := CreateInputOptionPage(wpWelcome,
-    'Modalità di installazione', 'Scegli come installare Collectabase',
+    'Modalita di installazione', 'Scegli come installare Collectabase',
     'Standard: Program Files, dati in %LOCALAPPDATA%\Collectabase.' + #13#10 +
     'Portatile: cartella scelta, tutti i dati dentro quella cartella.',
     True, False);
@@ -82,7 +82,7 @@ begin
     if Pos('onedrive', Lowercase(WizardForm.DirEdit.Text)) > 0 then
     begin
       if MsgBox('La cartella scelta sembra sincronizzata con OneDrive.' + #13#10 +
-                'SQLite può corrompersi con la sincronizzazione cloud. Continuare?',
+                'SQLite puo corrompersi con la sincronizzazione cloud. Continuare?',
                 mbConfirmation, MB_YESNO) = IDNO then
         Result := False;
     end;

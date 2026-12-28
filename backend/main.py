@@ -63,6 +63,7 @@ PUBLIC_API_PATHS = {
     "/api/auth/setup",
     "/api/auth/login",
     "/api/auth/logout",
+    "/api/system/info",
 }
 
 
