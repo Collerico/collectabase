@@ -11,7 +11,7 @@
   <Support>https://github.com/Collerico/collectabase/issues</Support>
   <Project>https://github.com/Collerico/collectabase</Project>
   <Overview>Stable channel for the self-hosted collection manager for games, consoles, figures, comics, and more.</Overview>
-  <Description>Stable channel: the latest tag follows the main branch. To pin a stable release, open Advanced View and change Repository to a version tag such as ghcr.io/collerico/collectabase:1.1.1. For Beta, choose the separate Collectabase Beta template or set Repository to ghcr.io/collerico/collectabase:beta; to pin a Beta release, use its exact tag, for example 1.1.0-beta.1 or 1.1.0-beta.2. Back up the database and uploads before switching to Beta, which may migrate the schema forward. Restore the pre-Beta backup before returning to Stable, and do not run both channels against the same database. Keep SQLite data on local storage, not an SMB share.</Description>
+  <Description>Stable channel: the latest tag follows the main branch. To pin a stable release, open Advanced View and change Repository to a version tag such as ghcr.io/collerico/collectabase:1.2.0. For Beta, choose the separate Collectabase Beta template or set Repository to ghcr.io/collerico/collectabase:beta; to pin a Beta release, use its exact tag, for example 1.2.0-beta.2. Back up the database and uploads before switching to Beta, which may migrate the schema forward. Restore the pre-Beta backup before returning to Stable, and do not run both channels against the same database. Keep SQLite data on local storage, not an SMB share.</Description>
   <Category>Tools:Utilities</Category>
   <WebUI>http://[IP]:[PORT:8000]</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/Collerico/collectabase/main/templates/collectabase.xml</TemplateURL>
@@ -22,5 +22,5 @@
   <Config Name="Automatic backups" Target="/app/backups" Default="/mnt/user/appdata/collectabase/backups" Mode="rw" Description="Daily automatic backup archives." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/collectabase/backups</Config>
   <Config Name="Time zone" Target="TZ" Default="Europe/Rome" Mode="" Description="Container time zone." Type="Variable" Display="always" Required="true" Mask="false">Europe/Rome</Config>
   <Config Name="eBay marketplace" Target="EBAY_MARKETPLACE_ID" Default="EBAY_IT" Mode="" Description="Marketplace used for eBay price lookups." Type="Variable" Display="always" Required="false" Mask="false">EBAY_IT</Config>
-  <Config Name="Admin API key (optional)" Target="ADMIN_API_KEY" Default="" Mode="" Description="Optional key to protect write operations when exposing the instance beyond your LAN." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Require login (optional)" Target="COLLECTABASE_REQUIRE_LOGIN" Default="false" Mode="" Description="Set true to require a single-user login. The first start shows a setup page; no default credentials are created." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
 </Container>

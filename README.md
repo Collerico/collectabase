@@ -4,15 +4,17 @@ A self-hosted, sleek, and fully automated **collection manager** for games, cons
 
 This fork builds on the original [`TheDachlatte007/collectabase`](https://github.com/TheDachlatte007/collectabase) and adds:
 
+- **Optional single-user login** (`COLLECTABASE_REQUIRE_LOGIN=true`) with an in-app first-run setup, salted scrypt hashes, HttpOnly sessions and CLI password recovery. The legacy `ADMIN_API_KEY` is removed.
+- **Windows desktop package** for the Stable channel (portable or installer) that runs without Docker; see [docs/windows-desktop.md](docs/windows-desktop.md).
 - **Security hardening** for static file serving, CSV imports, and PriceCharting URL validation (allowlisted hosts and origin-relative product paths).
 - **Refreshed dependencies and runtimes** — Python 3.11 → 3.14, Node 20 → 26, plus current FastAPI, Starlette, SQLAlchemy, Alembic, HTTPX, Uvicorn, Vite, Vue Router, Pinia, and TypeScript releases.
 - **Expanded eBay price tracking** with marketplace-aware Browse searches, shipping opt-in, per-condition estimates, and multi-source price history.
-- **CSV import tooling** with a documented column format, duplicate detection by physical copy, and a downloadable sample file.
+- **CSV import tooling** with a documented column format, duplicate detection by physical copy, and a downloadable sample file, including Japanese and other non-Latin titles.
 - **Unraid Stable and Beta templates** plus a GitHub Actions workflow that publishes the container image to GHCR.
 
 ### Stable and Beta channels
 
-- **Stable:** [`v1.1.1`](https://github.com/Collerico/collectabase/releases/tag/v1.1.1) — the recommended release.
+- **Stable:** [`v1.2.0`](https://github.com/Collerico/collectabase/releases/tag/v1.2.0) — the recommended release.
 - **Beta:** the `beta` branch carries the next pre-release for testing; it may contain bugs. Each Beta tag pins one specific build, while the branch moves forward.
 
 Beta keeps the existing Docker Compose paths and environment-variable names. Before switching, create a full backup including the database and uploaded files. From an existing checkout of this fork (`origin` points to `Collerico/collectabase`), switch in place with `git fetch origin beta`, then `git switch --track -c beta origin/beta` on first use (or `git switch beta` afterward), and run `docker compose up -d --build`. Startup automatically applies pending Alembic migrations before serving requests. If the checkout is from upstream, add this fork as a remote and fetch `beta` from it first. Beta can advance the SQLite schema; do not start Stable against a Beta-migrated database. For rollback, stop Beta, restore the pre-Beta database and uploads at the same host paths **before starting Stable**, then start Stable. Do not use Beta’s Restore screen for rollback; it migrates restored backups forward to the Beta schema. Data created after that backup must be exported separately. Do not run Stable and Beta against the same database concurrently. The rolling Beta image is `ghcr.io/collerico/collectabase:beta`; each tagged Beta also has an immutable version tag.
@@ -82,7 +84,7 @@ Beta keeps the existing Docker Compose paths and environment-variable names. Bef
 ### Docker Compose (recommended)
 
 ```bash
-git clone https://github.com/Collerico/collectabase.git
+git clone https://github.com/TheDachlatte007/collectabase.git
 cd collectabase
 docker-compose up -d --build
 ```
@@ -99,9 +101,13 @@ Create a new Stack and paste the contents of `docker-compose.yml`, or point to t
 
 Choose **Collectabase** for Stable (`ghcr.io/collerico/collectabase:latest`) or **Collectabase Beta** for the rolling Beta channel (`ghcr.io/collerico/collectabase:beta`). The `beta` image tag moves to each new prerelease; `latest` continues to follow Stable. Unraid's update check can then detect the changed image digest for the selected channel.
 
-To pin an exact release instead of following a channel, edit the container in **Advanced View** and set **Repository** to the full image tag, such as `ghcr.io/collerico/collectabase:1.1.0` or `ghcr.io/collerico/collectabase:1.0.0`. Versioned tags stay pinned while `beta` moves forward.
+To pin an exact release instead of following a channel, edit the container in **Advanced View** and set **Repository** to the full image tag, such as `ghcr.io/collerico/collectabase:1.2.0` or `ghcr.io/collerico/collectabase:1.1.1`. Versioned tags stay pinned while `beta` moves forward.
 
 Both templates use the same paths and environment settings. Run only one channel against a database at a time. Before switching to Beta, back up the database and uploads; Beta may migrate the database forward. To return to Stable, restore that pre-Beta backup before starting the Stable image. The tag itself does not send a notification; Unraid must check the registry for updates.
+
+### Windows desktop
+
+The Stable channel also ships a Windows 11 package that runs without Docker: an installer with standard (Program Files) or portable (chosen folder) modes plus a portable ZIP. The app binds only to `127.0.0.1`, starts on port 1337, and stops from the **Quit** button or the tray icon. Setup, SmartScreen notes and build-from-source steps are in [docs/windows-desktop.md](docs/windows-desktop.md). The optional login gate applies to the 1.2.0 Windows build; the 1.1.1 package published earlier does not include it.
 
 ### Persistent Data
 
@@ -119,7 +125,7 @@ Your data survives container restarts, rebuilds, and image updates as long as th
 
 The Settings page can create a single portable Collectabase ZIP backup. It includes collection data, lots, sales, price history, the local Price Browser catalog, and uploaded images.
 
-Provider credentials can be included only as a separately encrypted payload protected by a backup password. `ADMIN_API_KEY` is never included because it belongs to your Docker or Portainer environment.
+Provider credentials can be included only as a separately encrypted payload protected by a backup password. The login password is never included in backups.
 
 To restore a collection, upload the ZIP in Settings, inspect its contents, then type `RESTORE` to confirm. Collectabase validates the archive and creates a safety backup under `data/backups/` before replacing the active collection.
 
@@ -159,9 +165,23 @@ All API keys are managed through the **Settings page** — no `.env` file editin
 
 > **Note:** PriceCharting scraping works without an API token. The token is only needed for the official API fallback.
 
-### Optional: Admin API Key
+### Login protection
 
-Set `ADMIN_API_KEY` as an environment variable or Docker secret to protect write operations when exposing your instance beyond your LAN. Without it, admin actions are allowed only from local/private IPs.
+By default Collectabase stays fully open: anyone who can reach the port gets the same access as before, with no network restriction. Set `COLLECTABASE_REQUIRE_LOGIN=true` to require a single-user login before any data or uploaded file is served. There is no multi-user support and no default account.
+
+On the first start with login enabled, the app shows a setup page where you choose the username and password. For safety this first setup must be completed from a local or private network; later logins work from any network. Only a salted scrypt hash is stored in the database: no password is written to environment variables or logs. The existing collection is kept and the login is simply added in front of it. Disabling the variable and starting again removes the login requirement; re-enabling it brings the login page back with the same credentials.
+
+Provider credentials remain managed from the Settings page.
+
+#### Password recovery
+
+If the password is lost, reset it from a shell inside the container (no email required):
+
+```bash
+docker exec -it collectabase python -m backend.cli reset-password
+```
+
+The command prompts for a new password, stores only its hash, and signs out every active session. This is also the recovery path when login was disabled and re-enabled after the password was forgotten. Keep the command available to the container administrator only.
 
 ---
 
@@ -204,7 +224,7 @@ Collectabase includes a built-in health endpoint at `/api/health`:
 ```json
 {
   "status": "healthy",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "database": "ok",
   "uptime_seconds": 3600
 }

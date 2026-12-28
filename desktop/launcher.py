@@ -226,6 +226,22 @@ def configure_logging(data_dir: Path) -> None:
     )
 
 
+def attach_console() -> None:
+    """Attach to the parent console so prompts work from a windowed build."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        if not ctypes.windll.kernel32.AttachConsole(-1):
+            return
+        sys.stdin = open("CONIN$", "r", encoding="utf-8", errors="replace")
+        sys.stdout = open("CONOUT$", "w", encoding="utf-8", errors="replace")
+        sys.stderr = open("CONOUT$", "w", encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+
 def acquire_lock(data_dir: Path) -> Path | None:
     path = data_dir / LOCK_FILE
     try:
@@ -264,6 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data-dir", default="")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--reset-password", action="store_true")
     parser.add_argument("--version", action="store_true")
     args = parser.parse_args(argv)
 
@@ -274,6 +291,12 @@ def main(argv: list[str] | None = None) -> int:
     data_dir = resolve_data_dir(args.data_dir)
     database = configure_environment(data_dir)
     configure_logging(data_dir)
+
+    if args.reset_password:
+        attach_console()
+        from backend.cli import reset_password
+
+        return reset_password()
 
     lock = acquire_lock(data_dir)
     if lock is None:

@@ -43,8 +43,26 @@ There is no automatic migration between standard and portable installations. To 
 
 Standard installations share the application in Program Files, but each Windows user has a separate data folder in `%LOCALAPPDATA%`. There is no multi-user account system.
 
+## Login
+
+Since version 1.2.0 the Windows build includes the optional single-user login. By default the app opens without credentials. To require the login, set the environment variable before starting the app, for example from PowerShell:
+
+```powershell
+$env:COLLECTABASE_REQUIRE_LOGIN = "true"
+.\Collectabase.exe
+```
+
+On the first start with the gate enabled, the app shows a setup page to create the only account; only a salted scrypt hash is stored in `games.db`.
+
+To reset a forgotten password from the installed folder:
+
+```powershell
+.\Collectabase.exe --data-dir "<your data folder>" --reset-password
+```
+
+This starts a short prompt that asks for a new password, updates the existing account and invalidates all sessions.
+
 ## Limitations
 
 - No auto-update and no background service. Start the app from its icon and update it by running a newer setup.
-- The optional login gate available on the Beta channel is not part of the Stable Windows build.
 - The package includes the console artwork (about 437 MB of images), which makes the installed folder large.
