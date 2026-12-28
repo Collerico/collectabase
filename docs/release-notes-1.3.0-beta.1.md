@@ -11,7 +11,7 @@
 
 ## IGDB community rating on collection cards
 
-- Games can store the IGDB community rating (0–100 from IGDB user votes); only the score is kept, without vote counts, dates or history. The existing IGDB lookup on Add/Edit and **Auto-Fetch Cover** on the item page fill it when available; selecting a different IGDB result without a rating clears the previous score.
+- Games can store the IGDB community rating (0–100 from IGDB user votes); only the score is kept, without vote counts, dates or history. The existing IGDB lookup on Add/Edit and **Auto-Fetch Cover** on the item page fill it when available; selecting a different IGDB result without a rating clears the previous score. The Add/Edit form also shows an editable **Community Rating** field with a **0-100 / 1-10** scale selector: values entered on the 1–10 scale are converted to the stored 0–100 scale (8 → 80, 8.5 → 85).
 - My Collection optionally shows, on each card, the **Personal Rating on the left** and the **IGDB community rating on the right**, scaled from 0–100 to 0–10 by rounding (97 → 10, 41 → 4), with the number coloured from red to green.
 - A new setting under Automation, **Collection card ratings**, is enabled by default and can hide both ratings without deleting or changing any data (`POST /api/settings/display-preferences`, `show_ratings_on_cards` in `/api/settings/info`).
 - CSV export/import carries an optional `Community Rating` column.

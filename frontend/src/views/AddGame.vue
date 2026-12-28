@@ -289,6 +289,30 @@
               <label>Play Notes</label>
               <textarea v-model="game.play_notes" rows="3" placeholder="Progress, thoughts, what you remember..."></textarea>
             </div>
+
+            <div class="form-group">
+              <label>Community Rating</label>
+              <div class="flex gap-2 items-center">
+                <select
+                  v-model="communityRatingScale"
+                  class="community-scale-select"
+                  aria-label="Community rating scale"
+                  @change="onCommunityRatingScaleChange"
+                >
+                  <option value="100">0-100</option>
+                  <option value="10">1-10</option>
+                </select>
+                <input
+                  v-model="communityRatingEntry"
+                  type="number"
+                  :min="communityRatingScale === '10' ? 1 : 0"
+                  :max="communityRatingScale === '10' ? 10 : 100"
+                  :step="communityRatingScale === '10' ? 0.1 : 1"
+                  placeholder="Not set"
+                />
+              </div>
+              <small class="text-muted">Filled automatically from IGDB when available; enter 0-100 or 1-10.</small>
+            </div>
           </template>
 
           <div class="form-group full-width">
@@ -346,6 +370,7 @@ import { gamesApi, locationsApi, lookupApi, platformsApi } from '../api'
 import { useGameStore } from '../stores/useGameStore'
 import { notifyError, notifySuccess } from '../composables/useNotifications'
 import { PLAY_STATUS_OPTIONS } from '../utils/playStatus'
+import { communityRatingFromInput, communityRatingToInput } from '../utils/communityRating'
 import {
   getPlatformSelectionNotice,
   resolvePlatformCandidates,
@@ -501,6 +526,24 @@ const game = ref({
   vinyl_format: null
 })
 
+const communityRatingScale = ref('100')
+const communityRatingEntry = ref('')
+
+function onCommunityRatingScaleChange() {
+  const previousScale = communityRatingScale.value === '10' ? '100' : '10'
+  const parsed = communityRatingFromInput(communityRatingEntry.value, previousScale)
+  if (!parsed.valid) {
+    communityRatingScale.value = previousScale
+    notifyError(previousScale === '10'
+      ? 'Community rating must be between 1 and 10 before changing scale.'
+      : 'Community rating must be between 0 and 100 before changing scale.')
+    return
+  }
+  communityRatingEntry.value = parsed.value != null
+    ? communityRatingToInput(parsed.value, communityRatingScale.value)
+    : ''
+}
+
 async function loadPlatforms() {
   const res = await platformsApi.list()
   platforms.value = res.data || []
@@ -558,6 +601,7 @@ async function loadGame(id) {
         funko_number: data.funko_number || null,
         vinyl_format: data.vinyl_format || null
       }
+      communityRatingEntry.value = communityRatingToInput(data.community_rating, communityRatingScale.value)
       if (Array.isArray(data.alt_titles_list) && data.alt_titles_list.length > 0) {
         altTitlesInput.value = data.alt_titles_list.join(', ')
       } else if (typeof data.alt_titles === 'string') {
@@ -770,6 +814,15 @@ function fillFromIgdb(result) {
   }
   if (result.source === 'igdb') {
     if (game.value.release_date && result.release_date) overwrites.push('Year')
+    const incomingRating = result.community_rating != null && Number.isFinite(Number(result.community_rating))
+      ? Math.round(Number(result.community_rating))
+      : null
+    const currentParsed = communityRatingFromInput(communityRatingEntry.value, communityRatingScale.value)
+    const currentRating = currentParsed.valid ? currentParsed.value : game.value.community_rating
+    const hasExistingRating = game.value.community_rating != null || String(communityRatingEntry.value).trim() !== ''
+    if (hasExistingRating && currentRating !== incomingRating) {
+      overwrites.push('Community Rating')
+    }
   }
   if (result.source === 'rawg') {
     if (game.value.release_date && result.release_date) overwrites.push('Year')
@@ -804,7 +857,8 @@ function fillFromIgdb(result) {
     game.value.igdb_id = result.igdb_id
     game.value.community_rating = result.community_rating != null && Number.isFinite(Number(result.community_rating))
       ? Math.round(Number(result.community_rating))
-      : -1
+      : null
+    communityRatingEntry.value = communityRatingToInput(game.value.community_rating, communityRatingScale.value)
     game.value.genre = result.genre
     game.value.description = result.description
     game.value.release_date = result.release_date
@@ -910,6 +964,15 @@ async function saveGame() {
     const rating = Number(payload.personal_rating)
     payload.personal_rating = Number.isFinite(rating) && rating > 0 ? Math.min(10, Math.floor(rating)) : 0
     payload.play_notes = payload.play_notes || ''
+    const communityParsed = communityRatingFromInput(communityRatingEntry.value, communityRatingScale.value)
+    if (!communityParsed.valid) {
+      saving.value = false
+      notifyError(communityRatingScale.value === '10'
+        ? 'Community rating must be between 1 and 10.'
+        : 'Community rating must be between 0 and 100.')
+      return
+    }
+    payload.community_rating = communityParsed.value == null ? -1 : communityParsed.value
     if (!payload.platform_id) {
       payload.platform_id = null
     } else {
