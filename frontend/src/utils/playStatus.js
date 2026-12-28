@@ -17,3 +17,18 @@ export function playStatusLabel(value) {
 export function isActivePlayStatus(value) {
   return Boolean(value) && value !== 'none'
 }
+
+function ratingValue(value) {
+  const rating = Number(value)
+  return Number.isFinite(rating) && rating > 0 ? rating : null
+}
+
+export function comparePersonalRating(a, b, mode = 'rating_desc') {
+  const ar = ratingValue(a?.personal_rating)
+  const br = ratingValue(b?.personal_rating)
+  if (ar == null && br == null) return 0
+  if (ar == null) return 1
+  if (br == null) return -1
+  if (ar === br) return 0
+  return mode === 'rating_asc' ? ar - br : br - ar
+}

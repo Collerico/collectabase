@@ -39,7 +39,7 @@ Beta keeps the existing Docker Compose paths and environment-variable names. Bef
 - Quantity tracking, condition grading, completeness status
 - Barcode scanning (UPC/EAN) for quick item lookup
 - Wishlist with max price alerts
-- Personal play status (backlog, playing, completed, abandoned), optional 1–10 rating and play notes, with a play-status filter in the collection
+- Personal play status (backlog, playing, completed, abandoned), optional 1–10 rating and play notes, with a play-status filter and rating sorting in the collection
 
 ### 💰 Smart Price Tracking
 - **Automated market pricing** via PriceCharting catalog scraping

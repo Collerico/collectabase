@@ -60,6 +60,8 @@
           <option value="name_desc">Sort: Name Z-A</option>
           <option value="value_desc">Sort: Value High-Low</option>
           <option value="value_asc">Sort: Value Low-High</option>
+          <option value="rating_desc">Sort: Personal Rating High-Low</option>
+          <option value="rating_asc">Sort: Personal Rating Low-High</option>
           <option value="date_desc">Sort: Date Added Newest</option>
           <option value="date_asc">Sort: Date Added Oldest</option>
           <option value="platform_asc">Sort: Platform A-Z</option>
@@ -122,7 +124,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useGameStore } from '../stores/useGameStore'
 import { coverEmoji, makeFallbackCoverDataUrl, needsAutoCover } from '../utils/coverFallback'
-import { isActivePlayStatus, playStatusLabel } from '../utils/playStatus'
+import { comparePersonalRating, isActivePlayStatus, playStatusLabel } from '../utils/playStatus'
 import { storeToRefs } from 'pinia'
 import {
   BETA_RELEASE_VERSION,
@@ -258,6 +260,11 @@ function compareGames(a, b, mode) {
     if (av == null) return 1
     if (bv == null) return -1
     if (av !== bv) return av - bv
+    return compareText(a.title, b.title)
+  }
+  if (mode === 'rating_desc' || mode === 'rating_asc') {
+    const ratingCmp = comparePersonalRating(a, b, mode)
+    if (ratingCmp !== 0) return ratingCmp
     return compareText(a.title, b.title)
   }
   if (mode === 'date_desc' || mode === 'date_asc') {

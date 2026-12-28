@@ -6,7 +6,7 @@
 
 - Added three optional fields to every owned item: **Play Status** (`Not set`, `Backlog`, `Playing`, `Completed`, `Abandoned`), **Personal Rating** (1–10) and **Play Notes**. They are independent from the existing general Notes field.
 - The item form (Add / Edit) exposes the three fields for non-wishlist entries. The detail page shows the play status, rating and play notes when set.
-- My Collection has a new **Play Status** filter with counters for each status, including `Not set`, and cards show a badge for the current play status. Open **Backlog** from the filter to see everything queued next.
+- My Collection has a new **Play Status** filter with counters for each status, including `Not set`, and cards show a badge for the current play status. Open **Backlog** from the filter to see everything queued next. The sort menu also orders items by **Personal Rating High-Low** or **Low-High**; unrated items stay at the end.
 - Existing items keep their data and start with `Not set`, no rating and no play notes.
 
 ## API and storage
