@@ -84,6 +84,36 @@
         </div>
       </section>
 
+      <section v-if="authState.require_login" class="card settings-section">
+        <div class="section-header mb-2">
+          <div>
+            <p class="section-kicker">Security</p>
+            <h2>Login</h2>
+          </div>
+        </div>
+        <p class="text-muted mb-2">
+          Signed in as <strong>{{ authState.username }}</strong>. Password changes sign out every session.
+        </p>
+        <div class="secrets-grid">
+          <div class="form-group mb-0">
+            <label>Current password</label>
+            <input v-model="passwordForm.current" type="password" autocomplete="current-password" />
+          </div>
+          <div class="form-group mb-0">
+            <label>New password</label>
+            <input v-model="passwordForm.next" type="password" autocomplete="new-password" />
+          </div>
+          <div class="form-group mb-0">
+            <label>Confirm new password</label>
+            <input v-model="passwordForm.confirm" type="password" autocomplete="new-password" />
+          </div>
+        </div>
+        <p v-if="passwordError" class="text-error">{{ passwordError }}</p>
+        <button class="btn btn-secondary btn-small mt-2" :disabled="passwordSaving" @click="changePassword">
+          {{ passwordSaving ? 'Saving…' : 'Change password' }}
+        </button>
+      </section>
+
       <section class="card settings-section">
         <div class="section-header mb-2">
           <div>
@@ -157,28 +187,16 @@
             </span>
           </div>
           <div class="info-item">
-            <label>Admin Guard</label>
-            <span :class="info.admin_key_configured ? 'status-ok' : 'status-warn'">
-              {{ info.admin_key_configured ? 'API key protection enabled' : 'Local-only protection active' }}
+            <label>Login Protection</label>
+            <span :class="info.auth_mode === 'login' ? 'status-ok' : 'status-warn'">
+              {{ info.auth_mode === 'login' ? 'Enabled (single user)' : 'Disabled (open access)' }}
             </span>
           </div>
         </div>
 
         <p class="text-muted mb-2">Provider credentials are stored server-side. Values are write-only in the UI.</p>
         <div class="secrets-grid">
-          <div class="form-group mb-0">
-            <label>Admin API Key (local browser)</label>
-            <input
-              v-model.trim="localAdminKey"
-              type="password"
-              autocomplete="off"
-              placeholder="Used for protected admin actions"
-            />
-            <div class="secret-actions mt-2">
-              <button @click="saveLocalAdminKey" class="btn btn-secondary btn-small">Save Local Key</button>
-              <button @click="clearLocalAdminKey" class="btn btn-secondary btn-small">Clear</button>
-            </div>
-          </div>
+
           <div class="form-group mb-0">
             <label>IGDB Client ID</label>
             <input v-model.trim="secretsForm.igdb_client_id" type="text" autocomplete="off" placeholder="Leave empty to keep current value" />
@@ -411,7 +429,7 @@
               placeholder="Backup password (12+ characters)"
               class="mt-2"
             />
-            <p v-if="includeProviderCredentials" class="text-muted mt-2">The password is required to restore IGDB, eBay, RAWG and PriceCharting settings. Your admin key is never included.</p>
+            <p v-if="includeProviderCredentials" class="text-muted mt-2">The password is required to restore IGDB, eBay, RAWG and PriceCharting settings.</p>
             <button class="btn btn-primary mt-2" @click="createFullBackup" :disabled="backupCreating">
               {{ backupCreating ? 'Creating backup…' : 'Download Full Backup' }}
             </button>
@@ -477,10 +495,10 @@
 
 <script setup>
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { backupsApi, importApi, priceApi, settingsApi } from '../api'
+import { authApi, backupsApi, importApi, priceApi, settingsApi } from '../api'
 import { clearPendingPriceJob, loadPendingPriceJob, savePendingPriceJob } from '../utils/pendingPriceJob.js'
 import { isTerminalPriceJob, priceJobProgress } from '../utils/jobStatus.js'
-import { getAdminApiKey, setAdminApiKey } from '../api/http'
+import { authState, resetAuthCache } from '../utils/auth'
 import { notifyError, notifySuccess } from '../composables/useNotifications'
 import { loadUiPrefs, setUiPrefs } from '../utils/uiPreferences'
 
@@ -523,7 +541,9 @@ const autoBackupEnabled = ref(true)
 const autoBackupRetention = ref(14)
 const autoBackupSaving = ref(false)
 const uiPrefs = ref(loadUiPrefs())
-const localAdminKey = ref(getAdminApiKey())
+const passwordForm = ref({ current: '', next: '', confirm: '' })
+const passwordError = ref('')
+const passwordSaving = ref(false)
 const secretsSaving = ref(false)
 const secretsForm = ref({
   igdb_client_id: '',
@@ -580,15 +600,31 @@ function onDensityChange(event) {
   uiPrefs.value = setUiPrefs({ ...uiPrefs.value, density: nextDensity })
 }
 
-function saveLocalAdminKey() {
-  setAdminApiKey(localAdminKey.value)
-  notifySuccess('Local admin key saved for this browser.')
-}
-
-function clearLocalAdminKey() {
-  localAdminKey.value = ''
-  setAdminApiKey('')
-  notifySuccess('Local admin key removed from this browser.')
+async function changePassword() {
+  passwordError.value = ''
+  if (passwordForm.value.next !== passwordForm.value.confirm) {
+    passwordError.value = 'New passwords do not match.'
+    return
+  }
+  passwordSaving.value = true
+  try {
+    const res = await authApi.changePassword({
+      current_password: passwordForm.value.current,
+      new_password: passwordForm.value.next,
+    })
+    if (!res.ok) {
+      passwordError.value = res.data?.detail?.message || 'Could not change the password.'
+      return
+    }
+    resetAuthCache()
+    notifySuccess('Password updated. Sign in again.')
+    window.location.href = '/login'
+  } catch (e) {
+    console.error(e)
+    passwordError.value = 'Could not change the password.'
+  } finally {
+    passwordSaving.value = false
+  }
 }
 
 function resetSecretsForm() {

@@ -104,13 +104,14 @@ class LegacyDBWrapper:
     """
     def __init__(self, session):
         self.session = session
-        self.conn = session.connection()
 
     def execute(self, statement: str, parameters=None):
         if parameters is None:
             parameters = ()
-        # exec_driver_sql passes raw SQL containing "?" directly to sqlite3
-        result = self.conn.exec_driver_sql(statement, parameters)
+        # exec_driver_sql passes raw SQL containing "?" directly to sqlite3.
+        # Resolve the connection per call: commit() returns it to the pool and
+        # a cached reference would be closed for follow-up statements.
+        result = self.session.connection().exec_driver_sql(statement, parameters)
         return CursorWrapper(result)
 
     def commit(self):
