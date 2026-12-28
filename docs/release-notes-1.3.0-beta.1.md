@@ -1,36 +1,33 @@
-# Collectabase 1.3.0-beta.1 — Beta pre-release
+## Beta notice
 
-**Pre-release for testing. It is not a stable release and may contain bugs or regressions.**
+This is a pre-release for testing and may contain bugs. It may migrate your SQLite database forward. Back up your database before switching from Stable, restore the pre-Beta backup before returning to Stable, and never run Stable and Beta against the same database.
 
 ## Play status and backlog
 
-- Added three optional fields to every owned item: **Play Status** (`Not set`, `Backlog`, `Playing`, `Completed`, `Abandoned`), **Personal Rating** (1–10) and **Play Notes**. They are independent from the existing general Notes field.
-- The item form (Add / Edit) exposes the three fields for non-wishlist entries. The detail page shows the play status, rating and play notes when set.
-- My Collection has a new **Play Status** filter with counters for each status, including `Not set`, and cards show a badge for the current play status. Open **Backlog** from the filter to see everything queued next. The sort menu also orders items by **Personal Rating High-Low** or **Low-High**; unrated items stay at the end.
-- Existing items keep their data and start with `Not set`, no rating and no play notes.
+- Add optional Play Status (Not set, Backlog, Playing, Completed, or Abandoned), Personal Rating (1–10), and Play Notes to owned items. Play Notes are separate from the existing general Notes field.
+- Set these fields when adding or editing an item, view them on item details, and filter My Collection by play status with counters and badges.
+- Sort by Personal Rating, high-to-low or low-to-high; unrated items remain last.
+- The API accepts and validates these fields. Set a rating to `0` to clear it, or clear Play Notes by submitting an empty value. `GET /api/games` supports the `play_status` filter.
+- CSV import and export support optional Play Status, Personal Rating, and Play Notes columns; older CSV files remain compatible. Invalid play-status or rating rows now report errors instead of being silently coerced. CSV export neutralizes formula-leading text cells.
 
-## IGDB community rating on collection cards
+## IGDB community ratings
 
-- Games can store the IGDB community rating (0–100 from IGDB user votes); only the score is kept, without vote counts, dates or history. The existing IGDB lookup on Add/Edit and **Auto-Fetch Cover** on the item page fill it when available; selecting a different IGDB result without a rating clears the previous score. The Add/Edit form also shows an editable **Community Rating** field with a **0-100 / 1-10** scale selector: values entered on the 1–10 scale are converted to the stored 0–100 scale (8 → 80, 8.5 → 85).
-- My Collection optionally shows, on each card, the **Personal Rating on the left** and the **IGDB community rating on the right**, scaled from 0–100 to 0–10 by rounding (97 → 10, 41 → 4), with the number coloured from red to green.
-- A new setting under Automation, **Collection card ratings**, is enabled by default and can hide both ratings without deleting or changing any data (`POST /api/settings/display-preferences`, `show_ratings_on_cards` in `/api/settings/info`).
-- CSV export/import carries an optional `Community Rating` column.
-- Existing items keep their data; select IGDB metadata in Edit, use **Auto-Fetch Cover** on the item page, or open **More → IGDB Ratings** to fill missing IGDB ratings for owned items in batches. The menu page runs a background job, starts from where the previous run stopped, and never touches existing personal ratings or items that already have a community rating.
+- Store the IGDB community rating (0–100) separately from your Personal Rating. Only the score is stored—no vote counts, dates, or rating history.
+- Matching IGDB metadata can fill a missing community rating automatically, using title and platform matches that support Unicode. Existing ratings are not overwritten. Auto-Fetch also updates the rating.
+- If selected metadata has no rating, a stale score is cleared after confirmation when a manual value exists.
+- My Collection can show Personal Rating on the left and IGDB community rating on the right. Community scores are scaled from 0–100 to 0–10 by rounding (for example, 97 → 10 and 41 → 4), with the number colored from red to green. Ratings appear only when available; tiles with neither rating show no rating display.
+- The default-on **Settings > Collection card ratings** option (`show_ratings_on_cards`) controls display of both ratings without changing stored data.
+- Add or edit Community Rating manually using either a 0–100 or 1–10 scale. Decimal values on the 1–10 scale convert to 0–100 (8 → 80; 8.5 → 85); leave the field blank to clear it.
+- Use **More > IGDB Ratings** (`/ratings`) to fill missing ratings for owned items in background batches. The tool uses a cursor, validates title and platform matches, never overwrites existing ratings, and reports items filled versus items without an IGDB rating.
+- CSV supports an optional Community Rating column, validated from 0–100.
 
-## API and storage
+## Database migrations
 
-- `POST /api/games` and `PUT /api/games/{id}` accept `play_status`, `personal_rating` (0 clears the rating on update) and `play_notes` (an empty string clears play notes on update). `community_rating` accepts 0–100; `-1` clears it on update. Invalid statuses or out-of-range ratings are rejected with HTTP 422.
-- `GET /api/games` accepts `play_status=none|backlog|playing|completed|abandoned` as a filter.
-- CSV import and export now carry `Play Status`, `Personal Rating` and `Play Notes` as optional columns; older CSV files without them still import unchanged.
-- New Alembic migration `e2f3a4b5c6d7_add_play_status_fields.py` adds the three columns; `f3a4b5c6d7e8_add_community_rating.py` adds the IGDB `community_rating` column.
+- `e2f3a4b5c6d7`: Play Status, Personal Rating, and Play Notes.
+- `f3a4b5c6d7e8`: IGDB community rating.
 
-## Deployment and version handling
+## Packaging
 
-- For a prebuilt GHCR deployment, use `ghcr.io/collerico/collectabase:beta` to follow the latest Beta, or `ghcr.io/collerico/collectabase:1.3.0-beta.1` to pin this release. `latest` remains the Stable channel.
-- Back up the database and uploads before switching channels. Beta can migrate the database forward; to roll back, stop Beta and restore the pre-Beta database and uploads before starting Stable. Do not run both channels against the same database.
-
-## Verification
-
-- Backend CI-equivalent suite passed on Python 3.11 and 3.14, including a test for creating, filtering, updating, clearing and rejecting play-status values and for the CSV columns.
-- Frontend production build, `vue-tsc --noEmit`, and Node tests passed on Node 26.
-- The Stable database upgrade test still restores a pre-Beta database and migrates it to the new head while preserving collection data.
+- No prebuilt Windows executable is included for this Beta; the Windows package is provided only for Stable releases.
+- For Beta containers, use `ghcr.io/collerico/collectabase:beta` or pin `1.3.0-beta.1`. The `latest` tag remains Stable.
+- Existing Docker paths and environment variables are unchanged.
