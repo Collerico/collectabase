@@ -1,17 +1,14 @@
-## Beta notice
+## Collection Report
 
-This is a pre-release for testing and may contain bugs. It may migrate your SQLite database forward. Back up your database before switching from Stable, restore the pre-Beta backup before returning to Stable, and never run Stable and Beta against the same database.
+Added **More → Collection Report** (`/report`), a printable HTML report with **Print / Save PDF** and CSV download.
 
-## Collection report
+- Lists owned items (excluding wishlist entries) with title, platform, type, region, condition, completeness, quantity, and a local cover image when available.
+- Shows estimated value per item using the stored current value multiplied by quantity, plus totals for entries, physical items, and estimated value. Estimates are based on stored current values and are not an insurance appraisal.
+- Excludes notes, play notes, storage locations, purchase details, barcodes, credentials, and remote images. CSV follows the same privacy rules and neutralizes formula-leading text cells.
 
-- Added **More → Collection Report** (`/report`), a printable report for documenting your collection: use the **Print / Save PDF** button or download the CSV.
-- Each owned item lists title, platform, type, region, condition, completeness, quantity, its local cover image when available, and an estimated value. Wishlist entries are excluded.
-- The summary shows entries, physical item count and total estimated value. Values are explicitly labelled as an estimate based on stored current values, not an insurance appraisal.
-- Private information is left out: general notes, play notes, storage locations, purchase price and date, barcode and credentials are not included in the report or its CSV.
-- CSV export supports the same privacy rules and neutralizes formula-leading text cells.
+## Beta notes
 
-## Packaging
-
-- No prebuilt Windows executable is included for this Beta; the Windows package is provided only for Stable releases.
-- For Beta containers, use `ghcr.io/collerico/collectabase:beta` or pin `1.3.0-beta.2`. The `latest` tag remains Stable.
-- Existing Docker paths and environment variables are unchanged; no database migration is added by this Beta.
+- This pre-release is for testing. Back up your database before switching from Stable. The beta may migrate it forward; restore your backup before returning to Stable.
+- Do not run Stable and Beta against the same database at the same time.
+- Use `ghcr.io/collerico/collectabase:beta` or pin `1.3.0-beta.2`. The `latest` tag remains Stable; existing Docker paths and environment variables are unchanged.
+- No database migration was added in this release. A prebuilt Windows executable is available for Stable only.
