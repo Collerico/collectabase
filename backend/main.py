@@ -25,6 +25,7 @@ from .api.routes.lots import router as lots_router
 from .api.routes.settings import router as settings_router
 from .api.routes.auth import router as auth_router
 from .api.routes.desktop import router as desktop_router
+from .api.routes.report import router as report_router
 from .api.routes.stats import router as stats_router
 from .clz_import import router as clz_router
 from .database import init_db
@@ -56,6 +57,7 @@ app.include_router(clz_router)
 app.include_router(price_router)
 app.include_router(auth_router)
 app.include_router(desktop_router)
+app.include_router(report_router)
 
 PUBLIC_API_PATHS = {
     "/api/health",

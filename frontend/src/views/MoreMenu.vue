@@ -45,6 +45,14 @@
             <div class="more-sub">Fill missing community ratings</div>
           </div>
         </router-link>
+
+        <router-link to="/report" class="more-card">
+          <div class="more-icon">📄</div>
+          <div class="more-copy">
+            <div class="more-title">Collection Report</div>
+            <div class="more-sub">Printable report and CSV</div>
+          </div>
+        </router-link>
       </div>
     </div>
 

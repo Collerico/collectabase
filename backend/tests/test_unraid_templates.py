@@ -38,7 +38,7 @@ class UnraidTemplateChannelTests(unittest.TestCase):
         self.assertIn("collectabase-beta.xml", beta.findtext("TemplateURL"))
         description = beta.findtext("Description")
         self.assertIn("Advanced View", description)
-        self.assertIn("1.3.0-beta.1", description)
+        self.assertIn("1.3.0-beta.2", description)
         self.assertIn("backup", description.lower())
         self.assertIn("same database", description.lower())
 

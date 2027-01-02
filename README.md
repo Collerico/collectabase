@@ -40,6 +40,7 @@ Beta keeps the existing Docker Compose paths and environment-variable names. Bef
 - Barcode scanning (UPC/EAN) for quick item lookup
 - Wishlist with max price alerts
 - Personal play status (backlog, playing, completed, abandoned), optional 1–10 rating and play notes, with a play-status filter and rating sorting in the collection; optional IGDB community rating on collection cards, scaled to 10 and switchable in Settings; More menu includes a batch tool to fill missing IGDB ratings
+- Printable collection report (PDF via browser print) and privacy-safe CSV under **More → Collection Report**
 
 ### 💰 Smart Price Tracking
 - **Automated market pricing** via PriceCharting catalog scraping

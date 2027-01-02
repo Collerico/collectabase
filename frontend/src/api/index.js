@@ -76,6 +76,10 @@ export const priceApi = {
   cancelJob: (id) => apiPost(`/api/jobs/${encodeURIComponent(id)}/cancel`)
 }
 
+export const reportApi = {
+  collection: () => apiGet('/api/report/collection')
+}
+
 export const ratingsApi = {
   fill: (limit) => apiPost(`/api/enrich/ratings?limit=${encodeURIComponent(limit)}`),
   job: (id) => apiGet(`/api/jobs/${encodeURIComponent(id)}`)

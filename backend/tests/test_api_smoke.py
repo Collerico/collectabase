@@ -1301,6 +1301,71 @@ class ApiSmokeTest(unittest.TestCase):
         self.assertEqual(self.client.post("/api/enrich/ratings", params={"limit": 501}).status_code, 422)
         self.assertEqual(self.client.delete(f"/api/games/{game_id}").status_code, 200)
 
+    def test_collection_report_excludes_private_fields_and_includes_estimate(self):
+        platform = self._platform_by_name("PlayStation")
+        created = self.client.post("/api/games", json={
+            "title": "Report Privacy Test",
+            "platform_id": platform["id"],
+            "item_type": "game",
+            "region": "PAL",
+            "condition": "Good",
+            "completeness": "Loose",
+            "quantity": 2,
+            "current_value": 30,
+            "notes": "SECRET-NOTE",
+            "play_notes": "SECRET-PLAY",
+            "location": "SECRET-LOCATION",
+            "purchase_price": 10,
+            "barcode": "SECRET-BARCODE",
+            "cover_url": "/uploads/report-cover.jpg",
+        })
+        self.assertEqual(created.status_code, 200, created.text)
+        game_id = created.json()["id"]
+        wishlist = self.client.post("/api/games", json={
+            "title": "Wishlist Secret Report",
+            "platform_id": platform["id"],
+            "item_type": "game",
+            "is_wishlist": True,
+        })
+        self.assertEqual(wishlist.status_code, 200, wishlist.text)
+        wishlist_id = wishlist.json()["id"]
+
+        report = self.client.get("/api/report/collection")
+        self.assertEqual(report.status_code, 200)
+        body = report.json()
+        row = next(item for item in body["items"] if item["title"] == "Report Privacy Test")
+        self.assertEqual(row["estimated_value"], 60.0)
+        self.assertEqual(row["quantity"], 2)
+        self.assertEqual(row["region"], "PAL")
+        self.assertEqual(row["condition"], "Good")
+        self.assertEqual(row["completeness"], "Loose")
+        self.assertEqual(row["image"], "/uploads/report-cover.jpg")
+        self.assertEqual(set(row), {
+            "title", "platform", "type", "region", "condition", "completeness",
+            "quantity", "estimated_value", "image",
+        })
+        self.assertNotIn("SECRET", report.text)
+        self.assertNotIn("Wishlist Secret Report", report.text)
+        self.assertIn("not an insurance appraisal", body["value_note"])
+        self.assertGreaterEqual(body["summary"]["total_quantity"], 2)
+
+        csv_response = self.client.get("/api/report/collection.csv")
+        self.assertEqual(csv_response.status_code, 200)
+        text = csv_response.text
+        header = text.splitlines()[0]
+        self.assertEqual(
+            header,
+            "Title,Platform,Type,Region,Condition,Completeness,Quantity,Estimated Value (EUR),Image",
+        )
+        self.assertNotIn("Not", header)
+        self.assertNotIn("Location", header)
+        self.assertNotIn("SECRET", text)
+        self.assertNotIn("Wishlist Secret Report", text)
+        self.assertIn("Report Privacy Test", text)
+        self.assertIn("60.00", text)
+        self.assertEqual(self.client.delete(f"/api/games/{wishlist_id}").status_code, 200)
+        self.assertEqual(self.client.delete(f"/api/games/{game_id}").status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()
